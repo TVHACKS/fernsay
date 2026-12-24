@@ -12,7 +12,7 @@ The look follows [Saylark for Mac](https://github.com/btahir/saylark) by Bilal T
 
 ## Install
 
-Get the newest files from [Releases](https://github.com/TVHACKS/fernsay/releases). The first start offers two downloads: the speech model (671 MB, needed) and the cleanup model (1.2 GB, not needed when you use a server). They come from Hugging Face, go on after a lost connection, and are checked before use.
+Get the newest files from [Releases](https://github.com/TVHACKS/fernsay/releases). The first start offers two downloads: the speech model (671 MB, needed) and the cleanup model (1.2 GB, not needed when you use a server). The speech model comes from Hugging Face and the cleanup model from this repository's releases. Both downloads go on after a lost connection and are checked before use.
 
 **Windows 11, x64 or ARM64.** Unpack `fernsay-…-windows-x64.zip` (most PCs) or `fernsay-…-windows-arm64.zip` (Snapdragon) into a folder that stays, for example `%LOCALAPPDATA%\Fernsay`, and start `fernsay.exe`. The program is not signed, so Windows shows a warning: choose More info, then Run anyway. If Home asks for a Microsoft component, its button opens Microsoft's download.
 

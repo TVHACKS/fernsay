@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -81,12 +82,19 @@ final class Store {
         Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
-    /** gateway, token and terms. A setup.json copied over by cable is taken in once and removed. */
+    /** gateway, token and terms. A setup.json copied over by cable changes only the settings it names, and is removed. */
     synchronized JSONObject config() {
         try {
             File setup = new File(shared, "setup.json");
             if (setup.exists()) {
-                write(new File(dir, "config.json"), new JSONObject(read(setup)).toString());
+                JSONObject given = new JSONObject(read(setup));
+                String kept = read(new File(dir, "config.json"));
+                JSONObject all = kept.isEmpty() ? new JSONObject() : new JSONObject(kept);
+                for (Iterator<String> i = given.keys(); i.hasNext();) {
+                    String k = i.next();
+                    all.put(k, given.get(k));
+                }
+                write(new File(dir, "config.json"), all.toString());
                 Files.delete(setup.toPath());
             }
             return new JSONObject(read(new File(dir, "config.json")));

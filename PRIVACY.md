@@ -31,7 +31,7 @@ On Windows, Fernsay asks Windows which text field is active and what it holds, f
 
 ## Downloads
 
-When you press Download, your device gets the models from Hugging Face (huggingface.co), which sees your internet address like any website does. Hugging Face has its own privacy policy.
+When you press Download, your device gets the speech model from Hugging Face (huggingface.co) and the cleanup model from GitHub (github.com). Both see your internet address, like any website does, and each has its own privacy policy.
 
 ## Deleting your data
 

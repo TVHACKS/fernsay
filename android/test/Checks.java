@@ -92,6 +92,9 @@ public final class Checks {
         s.set("opacity", 40);
         s.reset(new JSONArray("['opacity','terms']"));
         same(List.of(s.settings().num("opacity"), s.settings().terms.size(), s.settings().text("token")), List.of(100, 3, "t"));
+        // A later setup file changes only what it names. One with a single setting once erased a user's dictionary.
+        Files.writeString(new File(outside, "setup.json").toPath(), "{\"opacity\":47}");
+        same(List.of(s.settings().num("opacity"), s.settings().terms.size(), s.settings().text("token")), List.of(47, 3, "t"));
         same(s.speechModel(s.settings()) == null && s.cleanupModel(s.settings()) == null, true);
         Files.createFile(new File(outside, "a.gguf").toPath());
         Files.createFile(new File(outside, "backup.gguf").toPath());

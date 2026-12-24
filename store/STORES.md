@@ -43,7 +43,7 @@ Hold Caps Lock to talk, or double-tap it for hands-free. You can choose another 
 
 **Search terms (Microsoft Store):** dictation, voice typing, speech to text, transcription, offline, private, voice keyboard
 
-**Category:** Productivity. **Price:** free. **Privacy policy:** https://github.com/TVHACKS/fernsay/blob/main/PRIVACY.md **Support:** https://github.com/TVHACKS/fernsay/issues
+**Category:** Productivity. **Price:** free. **Privacy policy:** https://tvhacks.github.io/fernsay/PRIVACY.html **Support:** https://github.com/TVHACKS/fernsay/issues
 
 ## Pictures
 
@@ -73,6 +73,8 @@ Google Play: `icon-512.png`, `feature.png` and the six pictures below (1080 x 19
 | App access | Everything works without an account |
 | Target age | 18 and over. The app is not made for children |
 | News, health, finance, government | No |
+| Advertising ID | No |
+| Content rating (IARC) | All other app types, every question No. Result: Everyone, PEGI 3, 3+ |
 | AI-generated content | Fernsay corrects what the user said. It is a productivity app that uses AI for an existing function, which Google leaves out of that policy |
 
 ### Data safety
@@ -83,8 +85,8 @@ Google counts data as collected when it leaves the device, even when it goes to 
 |---|---|
 | Does the app collect or share data? | Yes |
 | Is all data encrypted in transit? | No. Inside the user's home network, Fernsay also talks to servers without HTTPS |
-| Can users ask for deletion? | There is nothing to delete with us. Everything is on the device or on the user's own server |
-| Data type | App activity: other user-generated content |
+| Can users ask for deletion? | Optional question, left open. There is nothing to delete with us. Everything is on the device or on the user's own server |
+| Data types | App activity: other user-generated content (the dictation and the text near the cursor) and installed apps (the name of the app the user is in). The same answers for both |
 | Collected or shared | Collected. Not shared, because the user enters the server's address and starts each dictation |
 | Processed only in memory | No, because Fernsay cannot know what the user's server does |
 | Required or optional | Optional |
@@ -112,11 +114,13 @@ The video must show, without cuts:
 
 ### Signing
 
-Google can make a new signing key, or use the one that signs the GitHub downloads (`~/.config/fernsay/app.jks`). With the same key, a phone can change between the two sources without deleting the app. This cannot be changed later.
+Google signs with the key of the GitHub downloads (`~/.config/fernsay/app.jks`), uploaded on December 24, 2026. A phone can change between the two sources without deleting the app. Google allows another key only until open testing or production. Automatic protection (the installer check) is off, because it would block copies from GitHub.
 
 ### Testing
 
 A personal account made after November 13, 2023 needs a closed test with 12 people who stay in it for 14 days in a row, before the app can go public.
+
+The closed test "Alpha" is open in all countries. Testers join the Google Group `fernsay-testers`, then https://play.google.com/apps/testing/app.fernsay.
 
 ## Microsoft Store
 
