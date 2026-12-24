@@ -103,9 +103,9 @@ Not marked as an accessibility tool (`isAccessibilityTool` is absent), so the de
 - **Why no other API works:** only an accessibility service can put text into the fields of other apps without replacing the user's keyboard.
 - **Data:** the text goes to a model on the phone, or to a server if the user entered one. Nothing goes to the developer.
 
-The video must show, without cuts:
+**Video:** https://tvhacks.github.io/fernsay/store/accessibility.mp4 (`accessibility.mp4`, recorded with 0.7.4 on a Galaxy S24 Ultra, no cuts, names of other installed apps covered). It shows steps 1 to 5. A new video must show, without cuts:
 
-1. Open Fernsay from the launcher. Home shows "Floating button".
+1. Open Fernsay. Home shows "Floating button".
 2. Tap it. The full text of "What the floating button does" is readable for a few seconds.
 3. Tap "Not now". Open a chat and show that no button appears.
 4. Go back, tap it again, tap "Agree", and turn on Fernsay in Android's settings.
