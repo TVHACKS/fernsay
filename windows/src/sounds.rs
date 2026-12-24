@@ -6,6 +6,9 @@ use std::{collections::HashSet, sync::OnceLock};
 /// Short words that join a sentence together and are never part of a misheard name.
 const JOINING: &str = " a all am an and are as at be by do for from go had has he her his i if in is it its me my no not of on or our she so that the then they this to up us was we were with you your ";
 
+/// Heard right far more often than a name that sounds like them.
+const DATES: &str = " monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december ";
+
 fn ordinary(word: &str) -> bool {
     static WORDS: OnceLock<HashSet<&str>> = OnceLock::new();
     WORDS.get_or_init(|| include_str!("../../shared/words.txt").lines().collect()).contains(word)
@@ -107,6 +110,8 @@ struct Term<'a> {
     key: String,
     sound: String,
     ordinary: bool,
+    /// Only seen in the text nearby. The dictionary's words were chosen by the user, so they need less proof.
+    near: bool,
 }
 
 /// A word of the transcript: where its letters start and end, without punctuation or a closing 's.
@@ -136,6 +141,12 @@ fn pieces(text: &str) -> Vec<Piece> {
     out
 }
 
+/// The vowel sound a word ends with. An e alone is silent.
+fn close(key: &str) -> Option<char> {
+    let key = key.strip_suffix("ie").map_or(key, |_| "i");
+    key.chars().last().filter(|c| "aiouy".contains(*c)).map(|c| if c == 'y' { 'i' } else { c })
+}
+
 /// How sure it is that these words are the term, or None. Higher is surer.
 fn score(words: &[Piece], key: &str, term: &Term) -> Option<f64> {
     if key == term.key {
@@ -158,7 +169,11 @@ fn score(words: &[Piece], key: &str, term: &Term) -> Option<f64> {
     let heard = sound(key);
     let s = alike(&heard, &term.sound);
     let same = s == 1.0;
-    let sure = if usual { same && p >= 0.65 } else { (s >= 0.8 && p >= 0.7) || (same && heard.len() >= 4) };
+    // Erica is not Eric, though both may be in the conversation.
+    if term.near && (DATES.contains(&format!(" {key} ")) || !same || p < 0.55 || close(key) != close(&term.key)) {
+        return None;
+    }
+    let sure = if term.near { !usual || p >= 0.65 } else if usual { same && p >= 0.65 } else { (s >= 0.8 && p >= 0.7) || (same && heard.len() >= 4) };
     sure.then_some(s + p)
 }
 
@@ -173,11 +188,20 @@ fn rate(span: &[Piece], t: &Term) -> Option<(f64, &'static str)> {
 
 /// Writes the listed words where the transcript has something that sounds like them.
 pub fn fix<'a>(text: &str, words: impl Iterator<Item = &'a str>) -> String {
+    write(text, words, false)
+}
+
+/// The same with names from the text nearby.
+pub fn fix_near(text: &str, names: &[&str]) -> String {
+    write(text, names.iter().copied(), true)
+}
+
+fn write<'a>(text: &str, words: impl Iterator<Item = &'a str>, near: bool) -> String {
     // ".NET" and "C++" are left to the model: without their signs they are an ordinary word or a single letter.
     let edges = |w: &&str| w.starts_with(char::is_alphanumeric) && w.ends_with(char::is_alphanumeric);
     let terms: Vec<Term> = words.filter(edges).map(|word| {
         let key = spelling(word);
-        Term { word, sound: sound(&key), ordinary: everyday(word), key }
+        Term { word, sound: sound(&key), ordinary: everyday(word), key, near }
     }).filter(|t| !t.key.is_empty()).collect();
     let all = pieces(text);
     let mut out = String::new();

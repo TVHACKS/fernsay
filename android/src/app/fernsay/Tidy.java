@@ -32,6 +32,11 @@ final class Tidy {
         return Sounds.fix(text, terms.stream().map(Term::word).toList());
     }
 
+    /** What the rules can do before the model reads it: no "um", the dictionary's words, and the names from the text nearby. */
+    static String prepare(String raw, Config set, Rules.Near near) {
+        return set.text("source").equals("off") ? fixTerms(raw, set.terms) : Rules.spell(fixTerms(Rules.unfill(raw), set.terms), near);
+    }
+
     private static final Pattern END = Pattern.compile("(?<=[.?!])(?<!\\b(?i:dr|mr|mrs|ms|st|vs)\\.)\\s+");
     private static final Pattern UNDO = Pattern.compile("(?:(?:no|oh|ok|okay|wait|sorry|actually)[ ,]+)*(scratch (?:that|the) last (?:part|sentence)|scratch (?:all of that|all that|everything)|scratch that|strike that)"
             + "(?![\\p{L}\\p{N} '])[.,!?;: ]*(.*)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -87,14 +92,14 @@ final class Tidy {
 
     /** The whole prompt, to load the model and warm it up. One token is enough: small models chat when they get a greeting. */
     private static JSONObject hello(Config set, JSONObject prompt) throws JSONException {
-        return prompt(set, prompt, "hello there").put("max_tokens", 1);
+        return prompt(set, prompt, "hello there", Rules.Near.NONE).put("max_tokens", 1);
     }
 
     /** Asks the server for a sign of life. False when its model is still loading; an exception when it does not answer. */
     static boolean knock(Config set, JSONObject prompt) throws IOException, JSONException, InterruptedException {
         int limit = limit(set, "");
         if (own(set)) {
-            remote("hello there", set, prompt, limit);
+            remote("hello there", Rules.Near.NONE, set, prompt, limit);
             return true;
         }
         Net.Place at = place(set);
@@ -155,11 +160,11 @@ final class Tidy {
             String text = "um so I think we should meet at three no wait at four tomorrow";
             long t = System.nanoTime();
             // This can include loading the model.
-            if (own(set)) remote("hello there", set, prompt, most);
+            if (own(set)) remote("hello there", Rules.Near.NONE, set, prompt, most);
             else chat(at, set.text("token"), set.text("server_model"), hello(set, prompt), most);
             long first = (System.nanoTime() - t) / 1_000_000;
             t = System.nanoTime();
-            remote(text, set, prompt, most);
+            remote(text, Rules.Near.NONE, set, prompt, most);
             long took = (System.nanoTime() - t) / 1_000_000, waits = limit(set, text);
             String said = "Connected. It answered in " + took + " ms.";
             if (took > waits) {
@@ -199,36 +204,52 @@ final class Tidy {
     }
 
     /** Has the server tidy the transcript. Any exception means: use the model on this phone. */
-    static String remote(String text, Config set, JSONObject prompt) throws IOException, JSONException {
-        return remote(text, set, prompt, limit(set, text));
+    static String remote(String text, Rules.Near near, Config set, JSONObject prompt) throws IOException, JSONException {
+        return remote(text, near, set, prompt, limit(set, text));
     }
 
-    private static String remote(String text, Config set, JSONObject prompt, int limit) throws IOException, JSONException {
+    private static String remote(String text, Rules.Near near, Config set, JSONObject prompt, int limit) throws IOException, JSONException {
         Net.Place at = place(set);
-        if (!own(set)) return checked(text, chat(at, set.text("token"), set.text("server_model"), prompt(set, prompt, text), limit), prompt, set);
+        if (!own(set)) return checked(text, near, chat(at, set.text("token"), set.text("server_model"), prompt(set, prompt, text, near), limit), prompt, set);
         JSONObject body = new JSONObject().put("text", text).put("terms", words(set.terms));
         if (!set.text("system").isBlank()) body.put("system", set.text("system"));
+        if (!near.equals(Rules.Near.NONE)) body.put("near", new JSONObject().put("app", near.app()).put("kind", near.kind()).put("before", near.before()));
         if (set.num("keep") != 70) body.put("keep", set.num("keep"));
         return Net.ask(at, "/v1/clean", set.text("token"), body, limit).getString("text");
     }
 
     /** Tidies with the model server on this phone. */
-    static String local(int port, String key, JSONObject prompt, String text, Config set) throws IOException, JSONException {
-        return checked(text, chat(new Net.Place("http://127.0.0.1:" + port + "/v1", true), key, "", prompt(set, prompt, text), 1000 * set.num("device_wait")), prompt, set);
+    static String local(int port, String key, JSONObject prompt, String text, Rules.Near near, Config set, boolean muesli) throws IOException, JSONException {
+        JSONObject ask = muesli ? muesli(set, prompt, text, near) : prompt(set, prompt, text, near);
+        return checked(text, near, chat(new Net.Place("http://127.0.0.1:" + port + "/v1", true), key, "", ask, 1000 * set.num("device_wait")), prompt, set);
     }
 
     /** The instructions, the examples and the transcript. */
-    private static JSONObject prompt(Config set, JSONObject prompt, String text) throws JSONException {
+    private static JSONObject prompt(Config set, JSONObject prompt, String text, Rules.Near near) throws JSONException {
         JSONArray words = words(set.terms);
         String system = (set.text("system").isBlank() ? prompt.getString("system") : set.text("system")) + (words.length() == 0 ? "" : prompt.getString("terms") + join(words));
         JSONArray messages = new JSONArray().put(message("system", system));
         JSONArray shots = prompt.getJSONArray("shots");
         for (int i = 0; i < shots.length(); i++) {
-            messages.put(message("user", wrap(shots.getJSONArray(i).getString(0))));
-            messages.put(message("assistant", shots.getJSONArray(i).getString(1)));
+            JSONArray shot = shots.getJSONArray(i);
+            JSONObject at = shot.optJSONObject(2);
+            messages.put(message("user", wrap(shot.getString(0), at == null ? Rules.Near.NONE : new Rules.Near(at.optString("app"), at.optString("kind"), at.optString("before")))));
+            messages.put(message("assistant", shot.getString(1)));
         }
-        messages.put(message("user", wrap(text)));
+        messages.put(message("user", wrap(text, near)));
         return new JSONObject().put("max_tokens", 200 + 3 * count(text)).put("messages", messages);
+    }
+
+    /** The prompt that the Muesli models were trained on: all of it in one message, without examples. */
+    static JSONObject muesli(Config set, JSONObject prompt, String text, Rules.Near near) throws JSONException {
+        String rules = set.text("system").isBlank() ? prompt.getString("muesli") : set.text("system"), words = join(words(set.terms)), before = near.before().strip();
+        String seen = before + (before.isEmpty() || words.isEmpty() ? "" : "\n") + words, at = "";
+        if (!near.app().isEmpty() || !seen.isEmpty()) {
+            String inner = "App: " + (near.app().isEmpty() ? "Unknown" : near.app()) + "\n" + (seen.isEmpty() ? "" : "OCR screen text: " + seen + "\n");
+            if (inner.codePointCount(0, inner.length()) > 1200) inner = inner.substring(0, inner.offsetByCodePoints(0, 1200));
+            at = "<APP-CONTEXT>\n" + inner + "</APP-CONTEXT>\n\n";
+        }
+        return new JSONObject().put("max_tokens", 200 + 3 * count(text)).put("messages", new JSONArray().put(message("user", rules + "\n\n" + at + text)));
     }
 
     /** What a request may do without, in the order it is left out when a server rejects it. The first two switch thinking off. */
@@ -271,12 +292,14 @@ final class Tidy {
     }
 
     /** The model's text, or the transcript itself when the model strayed from it. */
-    private static String checked(String text, String out, JSONObject prompt, Config set) {
-        return faithful(text, out, join(words(set.terms)), prompt, set.num("keep")) ? out : text;
+    private static String checked(String text, Rules.Near near, String out, JSONObject prompt, Config set) {
+        return faithful(text, out, join(words(set.terms)), near.before(), prompt, set.num("keep")) ? out : text;
     }
 
-    private static String wrap(String t) {
-        return "<dictation>" + t + "</dictation>";
+    /** What the model gets for one dictation: where it goes, the text in front of the cursor, and the words. */
+    private static String wrap(String t, Rules.Near near) {
+        return (near.app().isEmpty() ? "" : "<app>" + near.app() + " (" + (near.kind().isEmpty() ? "other" : near.kind()) + ")</app>\n")
+                + (near.before().isBlank() ? "" : "<before>" + near.before() + "</before>\n") + "<dictation>" + t + "</dictation>";
     }
 
     private static JSONObject message(String role, String content) throws JSONException {
@@ -291,15 +314,28 @@ final class Tidy {
 
     private static List<String> split(String t) {
         List<String> out = new ArrayList<>();
-        for (String w : t.toLowerCase(Locale.ROOT).replaceAll("['’]", "").split("[^a-z0-9]+")) if (!w.isEmpty()) out.add(w);
+        for (String w : t.toLowerCase(Locale.ROOT).replaceAll("['’ʼ]", "").split("[^\\p{L}\\p{N}]+")) if (!w.isEmpty()) out.add(w);
         return out;
     }
 
-    /** Same rule as `faithful` in server/cleanup.py: false when the model answered, invented or dropped text. */
-    static boolean faithful(String raw, String out, String terms, JSONObject prompt, int keep) {
-        List<String> said = split(raw), typed = split(out);
+    /** The words in fours, each with the three after it. */
+    private static Set<List<String>> fours(List<String> w) {
+        Set<List<String>> out = new HashSet<>();
+        for (int i = 0; i + 4 <= w.size(); i++) out.add(List.copyOf(w.subList(i, i + 4)));
+        return out;
+    }
+
+    /** Same rule as `faithful` in server/cleanup.py: false when the model answered, invented or dropped text. Names may come from
+     * the text in front of the cursor, but not whole phrases. */
+    static boolean faithful(String raw, String out, String terms, String before, JSONObject prompt, int keep) {
+        List<String> said = split(raw), typed = split(out), near = split(before);
+        Set<List<String>> copied = fours(typed);
+        copied.retainAll(fours(near));
+        copied.removeAll(fours(said));
+        if (!copied.isEmpty()) return false;
         Set<String> spoken = new HashSet<>(said), skip = new HashSet<>();
         spoken.addAll(split(terms));
+        spoken.addAll(near);
         JSONArray numbers = prompt.optJSONArray("numbers"), undo = prompt.optJSONArray("undo");
         for (int i = 0; i < numbers.length(); i++) skip.add(numbers.optString(i));
         String heard = " " + String.join(" ", said) + " ";

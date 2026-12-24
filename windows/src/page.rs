@@ -193,6 +193,7 @@ unsafe extern "system" fn messages(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         }
         WM_SETFOCUS => {
             let _ = control().map(|c| c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC));
+            progress(); // the user may come back from allowing the microphone
         }
         WM_GETMINMAXINFO => {
             let px = GetDpiForWindow(w).max(96) as i32;
@@ -269,8 +270,13 @@ unsafe fn act(w: HWND, v: &Value) {
             ShellExecuteW(None, w!("open"), w!("https://github.com/TVHACKS/fernsay"), None, None, SW_SHOWNORMAL);
             return;
         }
+        "report" => {
+            ShellExecuteW(None, w!("open"), w!("https://github.com/TVHACKS/fernsay/issues"), None, None, SW_SHOWNORMAL);
+            return;
+        }
         "fix" => {
             match text("what") {
+                "mic" => panel::ask_to_listen(),
                 "speech" => fetch::start(dir, app, "speech"),
                 "cleanup" => fetch::start(dir, app, "cleanup"),
                 "runtime" => {

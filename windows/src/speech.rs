@@ -1,3 +1,4 @@
+use crate::ahead;
 use std::ffi::{c_char, c_int, c_void, CString};
 
 extern "C" {
@@ -17,6 +18,11 @@ impl Speech {
     }
 
     pub fn text(&mut self, samples: &[f32], rate: i32) -> Option<String> {
+        let all: Option<Vec<String>> = ahead::pieces(samples).into_iter().map(|p| self.piece(p, rate)).collect();
+        Some(all?.join(" ").replace("  ", " ").trim().to_string())
+    }
+
+    fn piece(&mut self, samples: &[f32], rate: i32) -> Option<String> {
         let mut out = vec![0u8; 256 * 1024];
         let n = unsafe { fernsay_speech_text(self.0, samples.as_ptr(), samples.len().try_into().ok()?, rate, out.as_mut_ptr(), out.len() as c_int) };
         out.truncate(usize::try_from(n).ok()?);

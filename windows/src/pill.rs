@@ -201,7 +201,12 @@ pub fn look(set: &Settings) {
             [r, g, b, 1.0]
         };
         (p.accent, p.back) = (solid("accent"), solid("pill"));
-        p.ink = if light(p.back) { 0.0 } else { 1.0 };
+        p.ink = if light(p.back) > 0.179 { 0.0 } else { 1.0 };
+        // The voice in white on a white pill, for example, would not show.
+        let (a, b) = (light(p.accent) + 0.05, light(p.back) + 0.05);
+        if a.max(b) / a.min(b) < 2.0 {
+            p.accent = [p.ink, p.ink, p.ink, 1.0];
+        }
         p.show_words = set.on("words");
         p.opacity = set.num("opacity") as f64 / 100.0;
         (p.card, p.brief) = (set.num("card") as f64, set.num("notice") as f64 / 10.0);
@@ -212,9 +217,10 @@ pub fn look(set: &Settings) {
 }
 
 /// Whether black is easier to read on this color than white.
-fn light(c: [f32; 4]) -> bool {
+/// How bright a color looks, from 0 to 1.
+fn light(c: [f32; 4]) -> f32 {
     let [r, g, b] = [0, 1, 2].map(|i| if c[i] <= 0.04 { c[i] / 12.92 } else { ((c[i] + 0.055) / 1.055).powf(2.4) });
-    0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179
+    0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
 pub fn show(phase: Phase) {

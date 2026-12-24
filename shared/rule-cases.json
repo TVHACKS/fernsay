@@ -1,0 +1,48 @@
+{
+ "unfill": [
+  ["A plan that works without, you know, wrecking my knees.", "A plan that works without wrecking my knees."],
+  ["You know, it works, as you know, very well.", "You know, it works, as you know, very well."],
+  ["Um, I think we should, uh, leave earlier.", "I think we should, leave earlier."],
+  ["The wall is short. Um, the museum opens at ten.", "The wall is short. The museum opens at ten."],
+  ["Is it, is it open, um.", "Is it, is it open."],
+  ["It works if, if we wait, and the the door is shut.", "It works if we wait, and the door is shut."],
+  ["How do I stop saying um?", "How do I stop saying um?"],
+  ["No, no, that is very, very good.", "No, no, that is very, very good."],
+  ["He was taken to the ER, er, the clinic.", "He was taken to the ER, the clinic."],
+  ["Wir treffen uns um drei Uhr am Bahnhof.", "Wir treffen uns um drei Uhr am Bahnhof."],
+  ["Ähm, wir treffen uns um drei Uhr.", "Wir treffen uns um drei Uhr."],
+  ["Um, uh.", ""],
+  ["Uh-huh, that is it.", "Uh-huh, that is it."],
+  ["Nothing  to do", "Nothing  to do"]
+ ],
+ "spell": [
+  ["The fern say build is ready.", "The Fernsay build is ready.", {"app": "X", "kind": "", "before": "any news on Fernsay? The testers"}],
+  ["The bug is in num pie, not in our code.", "The bug is in NumPy, not in our code.", {"app": "X", "kind": "", "before": "as soon as NumPy loads the array"}],
+  ["Rename max retry count to retry limit.", "Rename maxRetryCount to retry limit.", {"app": "X", "kind": "code", "before": "const maxRetryCount = 5;"}],
+  ["Erica is coming on Friday.", "Erica is coming on Friday.", {"app": "X", "kind": "", "before": "Eric said he can drive."}],
+  ["I had lunch with Shannon today.", "I had lunch with Shannon today.", {"app": "X", "kind": "", "before": "Siobhan is coming too."}],
+  ["Ask Kathryn about the key.", "Ask Catherine about the key.", {"app": "X", "kind": "", "before": "Catherine has it."}],
+  ["We will meet on Monday.", "We will meet on Monday.", {"app": "X", "kind": "", "before": "Mandy asked about it. The Team Will Decide."}],
+  ["Die Häuser sind neu.", "Die Häuser sind neu.", {"app": "X", "kind": "", "before": "Der Hauser kommt."}],
+  ["Send it to mark.", "Send it to mark.", {"app": "X", "kind": "", "before": "Mark is waiting."}]
+ ],
+ "fit": [
+  ["Wait for the second quote.", "wait for the second quote.", {"app": "X", "kind": "", "before": "I think we should "}],
+  ["I will wait.", "I will wait.", {"app": "X", "kind": "", "before": "He knows that "}],
+  ["I'm sure.", "I'm sure.", {"app": "X", "kind": "", "before": "He knows that "}],
+  ["Monday works.", "Monday works.", {"app": "X", "kind": "", "before": "I think "}],
+  ["NASA said so.", "NASA said so.", {"app": "X", "kind": "", "before": "I read that "}],
+  ["the keys are here.", "The keys are here.", {"app": "X", "kind": "", "before": "I left at noon. "}],
+  ["the keys are here.", "The keys are here.", {"app": "X", "kind": "", "before": ""}],
+  ["The keys are here.", "The keys are here.", {"app": "X", "kind": "", "before": "Dear Ruth\n"}],
+  ["iPhone cases are here.", "iPhone cases are here.", {"app": "X", "kind": "", "before": ""}],
+  ["I'm on my way.", "I'm on my way", {"app": "X", "kind": "chat", "before": ""}],
+  ["I'm on my way. See you soon.", "I'm on my way. See you soon.", {"app": "X", "kind": "chat", "before": ""}],
+  ["See you at 5 p.m.", "See you at 5 p.m.", {"app": "X", "kind": "chat", "before": ""}],
+  ["Are you here?", "Are you here?", {"app": "X", "kind": "chat", "before": ""}],
+  ["Wait...", "Wait...", {"app": "X", "kind": "chat", "before": ""}],
+  ["I'm on my way.", "I'm on my way.", {"app": "X", "kind": "email", "before": ""}],
+  ["add a check here.", "add a check here.", {"app": "X", "kind": "code", "before": ""}],
+  ["", "", {"app": "X", "kind": "", "before": "I think "}]
+ ]
+}

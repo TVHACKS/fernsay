@@ -4,6 +4,7 @@ Voice dictation for Android and Windows that works without a cloud. Speak, and c
 
 - Your voice never leaves the device. A speech model on the phone or PC turns it into text.
 - A second model fixes grammar, leaves out filler words and understands "at three, actually four". It runs on the same device, or on a server you choose.
+- It reads the app's name and the text in front of the cursor, so it spells names the way they are written there. You can turn that off.
 - No account, no ads, no analytics. See the [privacy policy](PRIVACY.md).
 - Free software under the [GNU GPL, version 3](LICENSE).
 
@@ -45,19 +46,22 @@ If the server does not answer in time, the device does the cleanup, or you get t
 
 ## How good and how fast
 
-76 test sentences with fillers, corrections and lists, 2026-12-23. The two large models ran on an RTX 3090.
+Two tests, 2026-12-24. The first is 151 public recordings of people dictating (the open part of [Voice Arena's dictation test](https://voicearena.com/dictation-bench)). A judge model looks for what the speaker would still have to fix. The second is 115 sentences of our own with fillers, corrections, lists, names and other languages.
 
-| | Right | Median time |
+| | Recordings with nothing to fix | Own sentences right |
 |---|---|---|
-| Muse Glimmer 1.5 30B | 71 | 0.17 to 0.20 s |
-| Qwen4-35B-A3B | 70 | 0.10 to 0.25 s |
-| Qwen3.5 2B on the laptop | 60 (51 with the old instructions) | about 0.5 s |
+| Speech model alone | 50 % | |
+| With the model on the device (Muesli 2B) | 66 % | 98 |
+| With the device model of Fernsay 0.6 | 54 % | 77 |
+| With a server (Muse Glimmer 1.5 30B) | 60 %, measured with another speech model | 114 |
 
-The time is for the cleanup alone. Speech recognition adds to it. For a recording of about 40 s, the time from the last word to the text was 0.66 s on a Snapdragon laptop and 0.94 s on a Galaxy S24 Ultra, both with the device's own models, because Fernsay cleans finished sentences while you still talk.
+Voice Arena lists 83 % for Wispr Flow and 64 % for ChatGPT's dictation. Those numbers come from all 761 recordings and a stricter judge setup, so they show the distance only roughly. Most of what is left to fix in Fernsay are words that the speech model misheard, often names.
+
+With the models on the device, a 12 s recording became text 1.1 s after the last word on a Snapdragon laptop and after 1.5 s on a Galaxy S24 Ultra. In longer dictations Fernsay cleans finished sentences while you still talk. On the phone, the text of a 45 s recording appeared after 1.7 s instead of 4.8 s.
 
 ## Known limits
 
-- The speech model knows 25 European languages. The cleanup is only tested in English.
+- The speech model knows 25 European languages. The cleanup on the device was made for English. In our ten sentences in other languages it got 7 right.
 - The dictionary offer is not checked in browsers.
 - One phone, one ARM64 laptop and the Android emulator were used for testing. The x64 build ran on that laptop through Windows' emulation, not yet on an Intel or AMD PC.
 

@@ -17,7 +17,7 @@ final class Dot extends View {
     private final float density;
     private float dp, zoom = 1, dot = 7; // dot: the small dot's radius in dp, whatever the zoom
     private Show show = Show.REST;
-    private int color = Look.TEAL;
+    private int color = Look.BLACK, ink = Look.WHITE;
     private boolean small;
     private float voice, full = 1; // full: 1 for the whole button, 0 for the small dot
     private long last;
@@ -37,8 +37,9 @@ final class Dot extends View {
         invalidate();
     }
 
-    void color(int c) {
+    void color(int c, int marks) {
         color = c;
+        ink = marks;
         invalidate();
     }
 
@@ -98,15 +99,32 @@ final class Dot extends View {
         if (show == Show.BARS) {
             float r = PILL * dp / 2;
             c.drawRoundRect(0, mid - r, w, mid + r, r, r, paint);
-            paint.setColor(Look.ink(color));
+            float in = edge();
+            c.drawRoundRect(in, mid - r + in, w - in, mid + r - in, r - in, r - in, paint);
+            fill();
             bars(c, w, h, now, step);
             return;
         }
         float little = dot * density;
-        c.drawCircle(w / 2, mid, little + (SIZE * .46f * dp - little) * full, paint);
-        paint.setColor(Look.ink(color));
+        float r = little + (SIZE * .46f * dp - little) * full;
+        c.drawCircle(w / 2, mid, r, paint);
+        c.drawCircle(w / 2, mid, r - edge(), paint);
+        fill();
         if (show == Show.WAIT) wait(c, w / 2, mid, now);
         else c.drawCircle(w / 2, mid, SIZE * .16f * dp * full, paint);
+    }
+
+    /** Gets the paint ready for the edge and gives half its width. */
+    private float edge() {
+        paint.setColor(Look.edge(ink));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density);
+        return density / 2;
+    }
+
+    private void fill() {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ink);
     }
 
     /** The bars jump up with the voice and sink back slowly. In silence they are a row of dots. */

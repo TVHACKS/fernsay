@@ -25,7 +25,10 @@ def parse(body):
         raise ValueError("system")
     if type(keep) is not int or not 40 <= keep <= 95:
         raise ValueError("keep")
-    return text.strip(), [t for t in (" ".join(t.split()) for t in terms) if t], system.strip(), keep
+    near = d.get("near", {})
+    if not isinstance(near, dict) or not all(isinstance(near.get(k, ""), str) and len(near.get(k, "")) <= n for k, n in (("app", 100), ("kind", 20), ("before", 1000))):
+        raise ValueError("near")
+    return text.strip(), [t for t in (" ".join(t.split()) for t in terms) if t], system.strip(), keep, near
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -55,20 +58,20 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 < size <= MAX_BODY:
             return self.reply(413, {"error": "too large"})
         try:
-            text, terms, system, keep = parse(self.rfile.read(size))
+            text, terms, system, keep, near = parse(self.rfile.read(size))
         except (ValueError, KeyError, TypeError):
             return self.reply(400, {"error": "bad request"})
         limit = budget(text)
         if not SLOT.acquire(timeout=0.5):
             return self.reply(503, {"error": "busy"})
         try:
-            out, ms = clean(text, self.server.key, limit, terms, system)
+            out, ms = clean(text, self.server.key, limit, terms, system, near)
         except Exception as e:      # stopped, loading, slow or cut off: the device has its own model
             print("model unavailable:", type(e).__name__, flush=True)
             return self.reply(503, {"error": "model unavailable"})
         finally:
             SLOT.release()
-        ok = faithful(text, out, terms, keep)
+        ok = faithful(text, out, terms, keep, near.get("before", ""))
         self.reply(200, {"text": out if ok else text, "cleaned": ok, "ms": round(ms)})
 
     def log_message(self, *args):   # requests hold dictated text, so nothing about them is logged

@@ -8,12 +8,20 @@ MODEL = os.environ.get("FERNSAY_MODEL", "")             # loaded when no model i
 P = json.loads(pathlib.Path(__file__).with_name("prompt.json").read_text(encoding="utf-8"))
 NUMBERS = set(P["numbers"])
 
-def words(t): return re.findall(r"[a-z0-9]+", t.lower().replace("'", "").replace("\u2019", ""))
+def words(t): return re.findall(r"[^\W_]+", re.sub("['\u2019\u02bc]", "", t.lower()))
 
-def faithful(raw, out, terms=(), keep=70):
-    """False when the model answered, invented or dropped text; the caller then inserts the raw transcript."""
-    said = words(raw)
-    spoken = set(said) | set(words(" ".join(terms)))
+def copied(said, typed, before):
+    """True when four words in a row come from the text in front of the cursor and were not said."""
+    runs = lambda w: {tuple(w[i:i + 4]) for i in range(len(w) - 3)}
+    return bool(runs(typed) & runs(before) - runs(said))
+
+def faithful(raw, out, terms=(), keep=70, before=""):
+    """False when the model answered, invented or dropped text; the caller then inserts the raw transcript.
+    Names may come from the text before the cursor, but not whole phrases."""
+    said, near = words(raw), words(before)
+    if copied(said, words(out), near):
+        return False
+    spoken = set(said) | set(words(" ".join(terms))) | set(near)
     typed = [w for w in words(out) if not w.isdigit() and w not in NUMBERS]
     heard = f" {' '.join(said)} "
     if not words(out):      # nothing is left after "scratch that"
@@ -22,7 +30,18 @@ def faithful(raw, out, terms=(), keep=70):
         return False
     return sum(w in spoken for w in typed) / len(typed) >= keep / 100
 
-def wrap(t): return f"<dictation>{t}</dictation>"
+def wrap(text, near=None):
+    """What the model gets for one dictation: where it goes, the text in front of the cursor, and the words."""
+    app, kind, before = (((near or {}).get(k) or "") for k in ("app", "kind", "before"))
+    where = f"<app>{app} ({kind or 'other'})</app>\n" if app else ""
+    return where + (f"<before>{before[-300:]}</before>\n" if before.strip() else "") + f"<dictation>{text}</dictation>"
+
+def messages(text, terms=(), system="", near=None):
+    hint = P["terms"] + ", ".join(terms) if terms else ""
+    msgs = [{"role": "system", "content": (system or P["system"]) + hint}]
+    for raw, done, *at in P["shots"]:
+        msgs += [{"role": "user", "content": wrap(raw, *at)}, {"role": "assistant", "content": done}]
+    return msgs + [{"role": "user", "content": wrap(text, near)}]
 
 def loaded_model(key):
     """The server holds one model at a time, and naming another one stops whatever is using it. So use the loaded one.
@@ -40,15 +59,10 @@ def loaded_model(key):
         urllib.request.urlopen(load, timeout=0.5).close()   # the server keeps loading after this returns or times out
     raise RuntimeError("no model is loaded")
 
-def clean(text, key, timeout=5, terms=(), system=""):
+def clean(text, key, timeout=5, terms=(), system="", near=None):
     model = loaded_model(key)
-    hint = P["terms"] + ", ".join(terms) if terms else ""
-    msgs = [{"role": "system", "content": (system or P["system"]) + hint}]
-    for raw, done in P["shots"]:
-        msgs += [{"role": "user", "content": wrap(raw)}, {"role": "assistant", "content": done}]
-    msgs.append({"role": "user", "content": wrap(text)})
     body = {"model": model, "temperature": 0, "max_tokens": 200 + 3 * len(text.split()),
-            "chat_template_kwargs": {"enable_thinking": False}, "messages": msgs}
+            "chat_template_kwargs": {"enable_thinking": False}, "messages": messages(text, terms, system, near)}
     req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
     t = time.perf_counter()
     with urllib.request.urlopen(req, timeout=timeout) as r:

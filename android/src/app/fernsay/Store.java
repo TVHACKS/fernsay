@@ -53,6 +53,9 @@ final class Store {
         return all == null ? List.of() : Arrays.stream(all).sorted().toList();
     }
 
+    /** What Fernsay downloads, the best one first. The others are from older versions. */
+    private static final List<String> CLEANUP = List.of("cleanup-muesli.gguf", "backup.gguf");
+
     /** The chosen speech model, or the first one there is, or null. */
     File speechModel(Config set) {
         File mine = new File(set.text("model"));
@@ -60,11 +63,12 @@ final class Store {
         return models(true).stream().findFirst().orElse(null);
     }
 
-    /** The chosen cleanup model for this phone, or backup.gguf, or the first one there is, or null. */
+    /** The chosen cleanup model for this phone, or the best one there is, or null. */
     File cleanupModel(Config set) {
-        File mine = new File(set.text("backup")), usual = new File(shared, "backup.gguf");
+        File mine = new File(set.text("backup"));
         if (mine.isFile()) return mine;
-        return usual.exists() ? usual : models(false).stream().findFirst().orElse(null);
+        for (String n : CLEANUP) if (new File(shared, n).exists()) return new File(shared, n);
+        return models(false).stream().findFirst().orElse(null);
     }
 
     private static String read(File f) throws IOException {

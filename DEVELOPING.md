@@ -2,9 +2,9 @@
 
 ## How it works
 
-1. The app records and turns speech into text with sherpa-onnx and Parakeet TDT 0.6b v3.
+1. The app records and turns speech into text with sherpa-onnx and Parakeet TDT 0.6b v3. It cuts long recordings into pieces of 8 to 25 s where it is quiet, because the model loses words in longer ones.
 2. `cleanup.rs` or `Tidy.java` sends the text to the server from Settings.
-3. If the server does not answer, llama.cpp on the device cleans the text with Qwen3.5 2B. In a long dictation it cleans finished sentences while you still talk.
+3. If the server does not answer, llama.cpp on the device cleans the text with Muesli cleanup v15 2B. A cleanup model with "muesli" in its file name gets the prompt it was trained on, every other model gets Fernsay's. In a long dictation it cleans finished sentences while you still talk.
 4. The app compares the result with what was said. If too many words are not the speaker's own, it keeps the text as spoken.
 5. The text goes into the focused field, or to the clipboard if that fails.
 
@@ -30,6 +30,8 @@ Cleanup time per text, measured 2026-12-23 with Qwen4 on the server (Snapdragon 
 |---|---|---|---|
 | Laptop | 0.21 s | 0.78 s | 0.94 s |
 | Phone | 0.12 to 0.18 s | about 1.0 s (other sentences) | 0.69 s |
+
+The times above and below for the device's own model are from Fernsay 0.6 and its cleanup model. On the laptop, with a 12.5 s recording and the processor, the cleanup took 0.74 s with the model of 0.7 and 0.84 s with the old one. Speech took 0.33 s. On the phone, with the NPU, speech took 0.4 s and the cleanup 1.1 s. With a 45 s recording the text came 1.7 s after the last word when working ahead, and 4.8 s after it otherwise.
 
 Working ahead, time from the end of speech to the text, with the device's own model and a recording of about 40 s: on the laptop 0.66 s instead of 4.2 s, on the phone 0.94 s instead of 5.95 s (speech and cleanup together, one recording per device). It only runs when the device does the cleanup. With the server, the same recording took about 2.1 s on the laptop (Muse loaded), because the speech part then starts after the last word.
 

@@ -11,8 +11,8 @@
   {"id": "theme", "type": "pick", "default": "auto", "options": [["auto", "Same as the device"], ["light", "Light"], ["dark", "Dark"]], "label": "This window"},
   {"id": "voice", "type": "voice", "on": "pc", "default": "seeds", "options": [["seeds", "Seeds"], ["trace", "Trace"], ["wave", "Wave"]], "label": "Voice style"},
   {"id": "words", "type": "switch", "on": "pc", "default": false, "label": "Show words while you talk", "help": "Off keeps the pill small. On, the finished text can come a moment later."},
-  {"id": "accent", "type": "color", "default": "#ff6b3d", "swatches": {"Ember": "#ff6b3d", "Mint": "#45e0a8", "Amber": "#ffc44a", "White": "#f5f5f5"}, "label": "Accent color"},
-  {"id": "color", "type": "color", "on": "phone", "default": "#123a3f", "swatches": {"Teal": "#123a3f", "Black": "#101414", "White": "#ffffff", "Amber": "#f2a638", "Red": "#d6455d", "Purple": "#7b5cd6", "Blue": "#2f7de1", "Green": "#2e9e6b"}, "label": "Button color"},
+  {"id": "accent", "type": "color", "default": "#ffffff", "swatches": {"Black and white": "#ffffff", "Ember": "#ff6b3d", "Mint": "#45e0a8", "Amber": "#ffc44a"}, "label": "Accent color"},
+  {"id": "color", "type": "color", "on": "phone", "default": "#101414", "swatches": {"Black": "#101414", "White": "#ffffff", "Teal": "#123a3f", "Amber": "#f2a638", "Red": "#d6455d", "Purple": "#7b5cd6", "Blue": "#2f7de1", "Green": "#2e9e6b"}, "label": "Button color"},
   {"id": "opacity", "type": "number", "default": 100, "min": 20, "max": 100, "step": 1, "unit": "%", "label": "Opacity", "help": "How solid the pill is.", "phone": {"help": "How solid the button is while you are not talking."}},
   {"id": "pill", "type": "color", "deep": true, "on": "pc", "default": "#141416", "swatches": {"Black": "#141416", "Navy": "#14213d", "Green": "#12382c", "White": "#ffffff"}, "label": "Pill color"},
   {"id": "size", "type": "number", "deep": true, "default": 100, "min": 75, "max": 175, "step": 5, "unit": "%", "label": "Pill size", "phone": {"label": "Button size", "min": 70, "max": 140}},
@@ -31,6 +31,7 @@
  ]},
  {"id": "clean", "title": "Cleaning up the text", "items": [
   {"id": "source", "type": "pick", "default": "auto", "options": [["auto", "Automatic (server first)"], ["server", "Only the server"], ["device", "Only this device"], ["off", "Off: text as spoken"]], "label": "Where", "help": "Automatic uses this device when there is no server or it does not answer."},
+  {"id": "nearby", "type": "switch", "default": true, "label": "Use the text nearby", "help": "Fernsay reads the app's name and up to 300 characters in front of the cursor, to spell names right and to fit the text in. They go where your text goes: to this device's model or to your server. They are not saved, and password fields are left out."},
   {"id": "gateway", "type": "text", "default": "", "most": 300, "when": {"source": ["auto", "server"]}, "hint": "192.168.1.20:11434", "label": "Your server (optional)", "help": "Ollama, LM Studio, llama.cpp or vLLM on a PC of yours, or an online service. With a service, the text you dictate goes to that company."},
   {"id": "token", "type": "secret", "default": "", "most": 300, "when": {"source": ["auto", "server"]}, "label": "Key or password", "help": "Only if the server asks for one."},
   {"id": "server_model", "type": "choice", "default": "", "when": {"source": ["auto", "server"], "api": ["openai"]}, "names": true, "empty": "Not chosen", "label": "Model", "help": "Press Test to get the list from your server."},

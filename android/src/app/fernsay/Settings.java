@@ -108,6 +108,7 @@ public final class Settings extends Activity {
                 case "term" -> store.setTerm(m.getString("old"), m.getString("new"));
                 case "credit" -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/btahir/saylark")));
                 case "source" -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TVHACKS/fernsay")));
+                case "report" -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TVHACKS/fernsay/issues")));
                 case "fix" -> {
                     switch (m.getString("what")) {
                         case "mic" -> requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
@@ -174,9 +175,10 @@ public final class Settings extends Activity {
         }
     }
 
-    /** Whether the user has agreed to what the accessibility service does. Until then the button stays away. */
+    /** Whether the user has agreed to what the accessibility service does. Until then the button stays away. The text of the
+     * question changed when the text near the cursor went to the model: whoever agreed before that is asked again. */
     static boolean agreed(Context c) {
-        return c.getSharedPreferences("consent", MODE_PRIVATE).getBoolean("agreed", false);
+        return c.getSharedPreferences("consent", MODE_PRIVATE).getBoolean("agreed nearby", false);
     }
 
     private void explain() {
@@ -186,7 +188,7 @@ public final class Settings extends Activity {
         }
         new AlertDialog.Builder(this).setTitle(R.string.consent_title).setMessage(R.string.consent).setCancelable(false).setNegativeButton("Not now", null)
                 .setPositiveButton("Agree", (d, w) -> {
-                    getSharedPreferences("consent", MODE_PRIVATE).edit().putBoolean("agreed", true).apply();
+                    getSharedPreferences("consent", MODE_PRIVATE).edit().putBoolean("agreed nearby", true).apply();
                     store.changed.run();
                     if (!on()) startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
                     else page.evaluateJavascript("tell({do:'load'})", null);
@@ -201,7 +203,9 @@ public final class Settings extends Activity {
     private JSONArray need(Config set) throws JSONException {
         JSONArray out = new JSONArray();
         if (store.speechModel(set) == null) out.put(Models.need(this, "speech", "Turns your voice into words on this phone. Fernsay needs it."));
-        if (set.here() && store.cleanupModel(set) == null) {
+        if (set.here() && Models.old(this).equals(store.cleanupModel(set)) && !Models.old(this).getPath().equals(set.text("backup"))) {
+            out.put(Models.need(this, "cleanup", "A better one is out: it understands corrections, lists and names better. Fernsay uses the old one until it is here, then deletes that."));
+        } else if (set.here() && store.cleanupModel(set) == null) {
             out.put(Models.need(this, "cleanup", "Fixes grammar and leaves out filler words on this phone, when no server does it. Without it you get the text as spoken."));
         }
         if (!mic()) out.put(new JSONObject().put("id", "mic").put("title", "Microphone").put("why", "Fernsay may not listen yet.").put("button", "Allow"));

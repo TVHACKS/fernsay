@@ -35,6 +35,8 @@ final class Pipeline {
     private final List<Part> parts = new ArrayList<>(); // what is already done of the running dictation
     private int done; // how many samples that was
     private final ExecutorService cleaner = Executors.newSingleThreadExecutor();
+    private final JSONObject apps; // shared/apps.json
+    private volatile Rules.Near near = Rules.Near.NONE; // where the running dictation goes
     private volatile String by = "";
     String last = ""; // timings of the last dictation, without its text
     boolean keep = true; // whether dictations go into the history
@@ -44,6 +46,7 @@ final class Pipeline {
         store = Store.of(c);
         try {
             backup = new Backup(c, new JSONObject(new String(c.getAssets().open("prompt.json").readAllBytes(), StandardCharsets.UTF_8)));
+            apps = new JSONObject(new String(c.getAssets().open("apps.json").readAllBytes(), StandardCharsets.UTF_8));
             Sounds.load(c.getAssets().open("words.txt"));
             store.history(now(), null);
         } catch (IOException | JSONException e) {
@@ -64,6 +67,15 @@ final class Pipeline {
         return backup.test(store.settings());
     }
 
+    /** The app and the text in front of the cursor for the next dictation. */
+    void nearby(String app, String before) {
+        try {
+            near = app == null ? Rules.Near.NONE : new Rules.Near(name(app), Rules.kind(apps, app), before);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** While you talk: is the server's model answering? If not, get the one on this phone ready. `here` leaves the server out. */
     boolean findCleaner(boolean here) throws InterruptedException {
         Config set = store.settings();
@@ -77,7 +89,7 @@ final class Pipeline {
         }
         if (!set.here()) return false;
         try {
-            backup.warm(set);
+            backup.warm(set, near);
         } catch (IOException e) {
             Log.w("Fernsay", "backup not available: " + e.getMessage());
         }
@@ -109,12 +121,19 @@ final class Pipeline {
     }
 
     private String hear(float[] audio) {
-        OfflineStream s = speech.createStream();
-        s.acceptWaveform(audio, Recorder.RATE);
-        speech.decode(s);
-        String raw = speech.getResult(s).getText().trim();
-        s.release();
-        return raw;
+        List<Integer> ends = Ahead.cuts(audio);
+        ends.add(audio.length);
+        StringBuilder raw = new StringBuilder();
+        int from = 0;
+        for (int end : ends) {
+            OfflineStream s = speech.createStream();
+            s.acceptWaveform(from == 0 && end == audio.length ? audio : Arrays.copyOfRange(audio, from, end), Recorder.RATE);
+            speech.decode(s);
+            raw.append(speech.getResult(s).getText().trim()).append(' ');
+            s.release();
+            from = end;
+        }
+        return raw.toString().replace("  ", " ").trim();
     }
 
     /** Some sentences of a dictation: as heard, with the dictionary's words, and the cleanup that is running. */
@@ -122,7 +141,7 @@ final class Pipeline {
 
     /** Starts the cleanup of what was heard. A correction is cleaned together with what it corrects. */
     private void add(String raw, Config set, boolean server) {
-        String heard = Tidy.fixTerms(raw, set.terms);
+        String heard = Tidy.prepare(raw, set, near);
         boolean every = heard.toLowerCase(Locale.ROOT).startsWith("scratch all");
         for (boolean more = Ahead.corrects(heard); more && !parts.isEmpty(); more = every) {
             Part before = parts.remove(parts.size() - 1);
@@ -138,7 +157,7 @@ final class Pipeline {
         if (heard.isBlank()) return "";
         try {
             if (server) {
-                String text = Tidy.remote(heard, set, backup.prompt);
+                String text = Tidy.remote(heard, near, set, backup.prompt);
                 by = "server";
                 return text;
             }
@@ -147,8 +166,8 @@ final class Pipeline {
         }
         try {
             if (set.here()) {
-                if (server) backup.warm(set);
-                String text = backup.tidy(heard, set);
+                if (server) backup.warm(set, near);
+                String text = backup.tidy(heard, near, set);
                 by = "this phone";
                 return text;
             }
@@ -219,6 +238,7 @@ final class Pipeline {
                 text = Ahead.join(text, p.heard);
             }
         }
+        if (!set.text("source").equals("off")) text = Rules.fit(text, near);
         int early = parts.size() - 1;
         parts.clear();
         done = 0;

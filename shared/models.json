@@ -6,6 +6,6 @@
   {"to": "speech/tokens.txt", "size": 93939, "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d", "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt"}
  ]},
  "cleanup": {"name": "Cleanup model", "files": [
-  {"to": "backup.gguf", "size": 1214873856, "sha256": "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1", "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_0.gguf"}
- ]}
+  {"to": "cleanup-muesli.gguf", "size": 1202490336, "sha256": "37c11e2f251912c224a6d10cd4139b93b710cace8a0f201376769855bd2eb095", "url": "https://github.com/TVHACKS/fernsay/releases/download/models-1/cleanup-muesli.gguf"}
+ ], "old": {"to": "backup.gguf", "size": 1214873856}}
 }

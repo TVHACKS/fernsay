@@ -89,20 +89,23 @@ pub fn cleanup_models(dir: &Path) -> Vec<String> {
     found(dir, |p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gguf")))
 }
 
+/// What Fernsay downloads, the best one first. The others are from older versions.
+const CLEANUP: [&str; 2] = ["cleanup-muesli.gguf", "backup.gguf"];
+
 /// The chosen speech model, or the first one there is.
 pub fn speech_model(dir: &Path, set: &Settings) -> Option<String> {
     let mine = set.text("model");
     if Path::new(mine).join("tokens.txt").exists() { Some(mine.to_string()) } else { speech_models(dir).into_iter().next() }
 }
 
-/// The chosen cleanup model for this device, or backup.gguf, or the first one there is.
+/// The chosen cleanup model for this device, or the best one there is.
 pub fn cleanup_model(dir: &Path, set: &Settings) -> Option<String> {
     let mine = set.text("backup");
     if !mine.is_empty() && Path::new(mine).exists() {
         return Some(mine.to_string());
     }
     let all = cleanup_models(dir);
-    all.iter().find(|p| p.to_lowercase().ends_with("backup.gguf")).or(all.first()).cloned()
+    CLEANUP.iter().find_map(|n| all.iter().find(|p| Path::new(p).file_name().is_some_and(|f| f.eq_ignore_ascii_case(n)))).or(all.first()).cloned()
 }
 
 /// Changes one setting and leaves the rest of the file as it is.
@@ -259,6 +262,8 @@ mod tests {
             fs::write(dir.join(f), "").unwrap();
         }
         assert!(speech_model(&dir, &s).unwrap().ends_with("speech") && cleanup_model(&dir, &s).unwrap().ends_with("backup.gguf"));
+        fs::write(dir.join("cleanup-muesli.gguf"), "").unwrap();
+        assert!(cleanup_model(&dir, &s).unwrap().ends_with("cleanup-muesli.gguf"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

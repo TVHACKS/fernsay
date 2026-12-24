@@ -24,6 +24,7 @@ mod panel;
 mod pill;
 #[cfg(windows)]
 mod speech;
+mod rules;
 mod sounds;
 mod store;
 
@@ -34,21 +35,22 @@ fn main() {
     // With a recording this times the installed setup. Otherwise it is the app, and --quiet leaves its window closed.
     let wav = match args.get(1) {
         Some(a) if a != "--quiet" => a,
-        quiet => return app::run(quiet.is_none()),
+        quiet => return app::run(quiet.is_none() && !panel::started_by_windows()),
     };
     let dir = app::dir();
     let set = store::settings(&dir).expect("settings");
     let (samples, rate) = read_wav(wav).expect("a 16-bit mono wav");
     println!("server: {}", cleanup::test(&set, &cleanup::models(&set)));
     let mut speech = speech::Speech::open(&store::speech_model(&dir, &set).expect("speech model"), set.num("speech_cores") as i32).expect("speech model");
+    let near = rules::Near::default();
     for _ in 0..8 {
         let local = backup::ready(&dir, &set);
-        let pc = cleanup::scout(&set, local.as_ref());
+        let pc = cleanup::scout(&set, local.as_ref(), &near);
         let t = Instant::now();
         let raw = speech.text(&samples, rate).expect("transcript");
         let heard = t.elapsed().as_millis();
         let t = Instant::now();
-        let (text, by) = cleanup::tidy(&set, local.as_ref(), &cleanup::take_back(&cleanup::fix_terms(&raw, &set.terms)), pc);
+        let (text, by) = cleanup::tidy(&set, local.as_ref(), &cleanup::take_back(&cleanup::prepare(&raw, &set, &near)), &near, pc);
         println!("speech {heard} ms | cleanup {} ms, {by} | {text:?}", t.elapsed().as_millis());
         std::thread::sleep(std::time::Duration::from_secs(1));
     }

@@ -7,8 +7,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
-import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -65,6 +65,7 @@ public final class Bubble extends AccessibilityService {
     private Future<Boolean> pcReady;
     private String field; // the active text field, or null
     private String target;
+    private String open = ""; // the last chat message, when the rules left out its period
 
     @Override
     protected void onServiceConnected() {
@@ -227,6 +228,13 @@ public final class Bubble extends AccessibilityService {
         v.setLayoutParams(next);
     }
 
+    private void coat(TextView v, int color, int ink) {
+        GradientDrawable back = (GradientDrawable) v.getBackground().mutate();
+        back.setColor(color);
+        back.setStroke(px(1), Look.edge(ink));
+        v.setTextColor(ink);
+    }
+
     private int px(float dp) {
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
@@ -236,21 +244,18 @@ public final class Bubble extends AccessibilityService {
         boolean free = state == State.HANDS_FREE;
         // A short press may still turn into a drag, so the bars wait until it counts as talking.
         boolean listening = free || state == State.HELD && SystemClock.uptimeMillis() - began >= set.num("hold");
-        int color = set.color("color"), ink = Look.ink(color);
+        int color = set.color("color"), ink = Look.ink(color, set.color("accent"));
         bar.setVisibility(Settings.agreed(this) && keyboard || state != State.IDLE ? View.VISIBLE : View.GONE);
         bar.setAlpha(state == State.IDLE ? set.num("opacity") / 100f : 1);
         fit(cancel, false);
         fit(done, true);
         offer.setVisibility(word != null && state == State.IDLE ? View.VISIBLE : View.GONE);
-        offer.setBackgroundTintList(ColorStateList.valueOf(color));
-        offer.setTextColor(ink);
+        coat(offer, color, ink);
         cancel.setVisibility(free ? View.VISIBLE : View.GONE);
-        cancel.setBackgroundTintList(ColorStateList.valueOf(color));
-        cancel.setTextColor(ink);
+        coat(cancel, color, ink);
         done.setVisibility(free ? View.VISIBLE : View.GONE);
-        done.setBackgroundTintList(ColorStateList.valueOf(ink));
-        done.setTextColor(color);
-        dot.color(color);
+        coat(done, ink, color);
+        dot.color(color, ink);
         dot.sizes(set.num("size"), set.num("dot"));
         dot.show(listening ? Dot.Show.BARS : state == State.WRITING ? Dot.Show.WAIT : Dot.Show.REST);
         dot.small(small && state == State.IDLE);
@@ -328,7 +333,11 @@ public final class Bubble extends AccessibilityService {
         state = State.HELD;
         began = SystemClock.uptimeMillis();
         ui.postDelayed(this::refresh, set.num("hold"));
-        pcReady = scout.submit(() -> pipeline.findCleaner(false));
+        String app = field == null || !set.on("nearby") ? null : field.substring(0, field.lastIndexOf('/')), before = app == null ? "" : before();
+        pcReady = scout.submit(() -> {
+            pipeline.nearby(app, before);
+            return pipeline.findCleaner(false);
+        });
         Recorder rec = recorder;
         Future<Boolean> ready = pcReady;
         worker.execute(() -> {
@@ -380,6 +389,15 @@ public final class Bubble extends AccessibilityService {
         refresh();
     }
 
+    /** The text in front of the cursor. `field` is null for password fields, so none of theirs is ever read. */
+    private String before() {
+        InputMethod.AccessibilityInputConnection from = getInputMethod() == null ? null : getInputMethod().getCurrentInputConnection();
+        SurroundingText near = from == null ? null : from.getSurroundingText(Rules.MOST, 0, 0);
+        String before = near == null ? "" : near.getText().subSequence(0, Math.max(0, near.getSelectionStart())).toString(), left = before.stripTrailing();
+        before = !open.isEmpty() && left.endsWith(open) ? left + ". " : before;
+        return before.substring(Math.max(0, before.length() - Rules.MOST));
+    }
+
     /** Types at the cursor, or copies when the field you spoke into is no longer active. */
     // shortcut: a field that ignores typed text goes unnoticed, the text is still in the history
     private void insert(String text) {
@@ -389,10 +407,13 @@ public final class Bubble extends AccessibilityService {
             say("Copied. Paste it where you want it");
             return;
         }
-        SurroundingText near = to.getSurroundingText(1, 0, 0);
+        SurroundingText near = to.getSurroundingText(Math.max(1, open.length()), 0, 0);
         int at = near == null ? 0 : near.getSelectionStart();
         boolean joined = at > 0 && !Character.isWhitespace(near.getText().charAt(at - 1));
-        to.commitText(joined ? " " + text : text, 1, null);
+        // A chat message that goes on after all gets the period that was left out.
+        boolean more = joined && !open.isEmpty() && near.getText().subSequence(0, at).toString().endsWith(open);
+        to.commitText((more ? ". " : joined ? " " : "") + text, 1, null);
+        open = Character.isLetterOrDigit(text.charAt(text.length() - 1)) ? text : "";
         if (set.on("buzz")) dot.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         if (set.on("learn")) {
             wrote.add(new Wrote(text, SystemClock.uptimeMillis()));

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="service">Shows the Fernsay button while the keyboard is open, types what you dictate, and reads the text in that field to add spaces and to notice words you corrected.</string>
+    <string name="service">Shows the Fernsay button while the keyboard is open, types what you dictate, and reads the text in that field to spell names right, to add spaces and to notice words you corrected.</string>
     <string name="consent_title">What the floating button does</string>
-    <string name="consent">Fernsay uses Android\'s accessibility service to:\n\n• show its button over other apps while the keyboard is open\n• type the text you dictate into the field you chose\n• read the text in that field when you dictate and for up to a minute after, to add a missing space and to offer words you corrected for your dictionary\n\nWhat it reads stays on this phone and is not saved. The text you dictate leaves this phone only if you enter a server in Settings. Fernsay does not read password fields or the rest of your screen.\n\nIf you agree, turn on Fernsay in the Android settings that open next.</string>
+    <string name="consent">Fernsay uses Android\'s accessibility service to:\n\n• show its button over other apps while the keyboard is open\n• type the text you dictate into the field you chose\n• read the name of the app and up to 300 characters in front of the cursor when you dictate, to spell names right and to fit the text in\n• read that field for up to a minute after, to offer words you corrected for your dictionary\n\nFernsay does not save what it reads. If you enter a server in Settings, the text you dictate, the app\'s name and those characters go to that server. Otherwise they stay on this phone. You can turn this off under \"Use the text nearby\". Fernsay does not read password fields or the rest of your screen.\n\nIf you agree, turn on Fernsay in the Android settings that open next.</string>
     <!-- The page's background, so nothing flashes before it is drawn. -->
     <color name="back">#ffffff</color>
     <color name="fern">#1F5D43</color>

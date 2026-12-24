@@ -17,6 +17,7 @@ import java.util.Set;
  */
 final class Sounds {
     private static final String JOINING = " a all am an and are as at be by do for from go had has he her his i if in is it its me my no not of on or our she so that the then they this to up us was we were with you your ";
+    private static final String DATES = " monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december ";
     private static volatile Set<String> ordinary = Set.of();
 
     private Sounds() {}
@@ -99,10 +100,10 @@ final class Sounds {
         return length == 0 ? 1 : 1 - (double) row[b.length()] / length;
     }
 
-    private record Word(String word, String key, String sound, boolean ordinary) {
-        static Word of(String word) {
+    private record Word(String word, String key, String sound, boolean ordinary, boolean near) {
+        static Word of(String word, boolean near) {
             String key = spelling(word);
-            return new Word(word, key, Sounds.sound(key), everyday(word));
+            return new Word(word, key, Sounds.sound(key), everyday(word), near);
         }
     }
 
@@ -131,6 +132,12 @@ final class Sounds {
         return out;
     }
 
+    /** The vowel sound a word ends with. An e alone is silent. */
+    private static char close(String key) {
+        char c = key.endsWith("ie") ? 'i' : key.charAt(key.length() - 1);
+        return c == 'y' ? 'i' : "aiou".indexOf(c) >= 0 ? c : ' ';
+    }
+
     /** 0 when these words are not the term. */
     private static double score(List<Piece> words, String key, Word term) {
         if (key.equals(term.key)) return term.ordinary ? 0 : 3;
@@ -144,6 +151,7 @@ final class Sounds {
         String heard = sound(key);
         double s = alike(heard, term.sound);
         boolean same = s == 1;
+        if (term.near) return same && p >= (usual ? .65 : .55) && close(key) == close(term.key) && !DATES.contains(" " + key + " ") ? s + p : 0;
         return (usual ? same && p >= .65 : (s >= .8 && p >= .7) || (same && heard.length() >= 4)) ? s + p : 0;
     }
 
@@ -158,8 +166,17 @@ final class Sounds {
 
     /** Writes the listed words where the transcript has something that sounds like them. */
     static String fix(String text, List<String> words) {
+        return write(text, words, false);
+    }
+
+    /** The same with names from the text nearby, which need more proof than the user's own words. */
+    static String fixNear(String text, List<String> names) {
+        return write(text, names, true);
+    }
+
+    private static String write(String text, List<String> words, boolean near) {
         List<Word> terms = new ArrayList<>();
-        for (String w : words) if (w.matches("(?s)[\\p{L}\\p{N}](.*[\\p{L}\\p{N}])?") && !spelling(w).isEmpty()) terms.add(Word.of(w));
+        for (String w : words) if (w.matches("(?s)[\\p{L}\\p{N}](.*[\\p{L}\\p{N}])?") && !spelling(w).isEmpty()) terms.add(Word.of(w, near));
         List<Piece> all = pieces(text);
         StringBuilder out = new StringBuilder();
         int done = 0;

@@ -95,9 +95,28 @@ fn all(dir: &Path, files: &[Value], get: &mut Get, tell: &mut dyn FnMut(u64)) ->
     Ok(())
 }
 
+/// The cleanup model that older versions downloaded, and its size.
+fn old(dir: &Path) -> (PathBuf, u64) {
+    let f = &models()["cleanup"]["old"];
+    (dir.join(f["to"].as_str().unwrap_or("-")), f["size"].as_u64().unwrap_or(0))
+}
+
+/// Deletes that model when the better one is here. If it was chosen in Settings, it stays.
+fn clear(dir: &Path, set: &Settings) {
+    let (old, size) = old(dir);
+    let new = files("cleanup").iter().all(|f| length(&dir.join(f["to"].as_str().unwrap_or(""))) == f["size"].as_u64().unwrap_or(0));
+    if new && length(&old) == size && Path::new(set.text("backup")) != old {
+        let _ = fs::remove_file(&old);
+    }
+}
+
 /// What is still missing for this app to work, for the Home page.
 pub fn need(dir: &Path, set: &Settings) -> Vec<Value> {
     let mut out = Vec::new();
+    #[cfg(windows)]
+    if !crate::panel::may_listen() {
+        out.push(json!({"id": "mic", "title": "Microphone", "why": "Fernsay may not listen yet.", "button": "Allow"}));
+    }
     let mut model = |what: &str, why: &str| {
         let size: u64 = files(what).iter().filter_map(|f| f["size"].as_u64()).sum();
         let now = with(what, |s| s.clone());
@@ -113,8 +132,14 @@ pub fn need(dir: &Path, set: &Settings) -> Vec<Value> {
     if store::speech_model(dir, set).is_none() {
         model("speech", "Turns your voice into words on this device. Fernsay needs it.");
     }
-    if matches!(set.text("source"), "auto" | "device") && store::cleanup_model(dir, set).is_none() {
-        model("cleanup", "Fixes grammar and leaves out filler words on this device, when no server does it. Without it you get the text as spoken.");
+    if matches!(set.text("source"), "auto" | "device") {
+        match store::cleanup_model(dir, set) {
+            None => model("cleanup", "Fixes grammar and leaves out filler words on this device, when no server does it. Without it you get the text as spoken."),
+            Some(m) if Path::new(&m) == old(dir).0 && set.text("backup") != m => {
+                model("cleanup", "A better one is out: it understands corrections, lists and names better. Fernsay uses the old one until it is here, then deletes that.");
+            }
+            _ => {}
+        }
     }
     #[cfg(windows)]
     if !has_runtime() {
@@ -147,6 +172,9 @@ mod real {
             if files(what).iter().any(|f| part(&dir.join(f["to"].as_str().unwrap_or(""))).exists()) {
                 start(dir.to_path_buf(), app, what);
             }
+        }
+        if let Ok(set) = store::settings(dir) {
+            clear(dir, &set); // what was still in use when the new one arrived
         }
     }
 
@@ -191,6 +219,9 @@ mod real {
             with(what, |s| *s = State { note: failed, ..Default::default() });
             app::post(app, app::SETTINGS, Box::default());
             page::changed();
+            if let Ok(set) = store::settings(&dir) {
+                clear(&dir, &set);
+            }
         });
     }
 
@@ -270,9 +301,34 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let ids = |set: Value| need(&dir, &Settings::new(&set)).iter().map(|n| (n["id"].as_str().unwrap().to_string(), n["button"].as_str().unwrap().to_string())).collect::<Vec<_>>();
         assert_eq!(ids(json!({})), [("speech".into(), "Download 671 MB".into()), ("cleanup".into(), "Download 1.2 GB".into())]);
-        fs::write(dir.join("backup.gguf.part"), "x").unwrap();
+        fs::write(dir.join("cleanup-muesli.gguf.part"), "x").unwrap();
         assert_eq!(ids(json!({}))[1].1, "Continue");
         assert_eq!(ids(json!({"source": "server"})).len(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_better_model_replaces_the_old_one() {
+        let dir = std::env::temp_dir().join(format!("fernsay-old-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, size: u64| fs::File::create(dir.join(name)).unwrap().set_len(size).unwrap(); // takes no space
+        let (was, size) = old(&dir);
+        let (none, mine) = (Settings::new(&json!({})), Settings::new(&json!({"backup": was.to_str()})));
+        make("backup.gguf", size);
+        let offered = |set: &Settings| need(&dir, set).iter().any(|n| n["why"].as_str().unwrap().starts_with("A better one"));
+        assert!(offered(&none) && !offered(&mine));
+        clear(&dir, &none);
+        assert!(was.exists()); // the better one is not here yet
+        make("cleanup-muesli.gguf", files("cleanup")[0]["size"].as_u64().unwrap());
+        assert!(!offered(&none) && store::cleanup_model(&dir, &none).unwrap().ends_with("cleanup-muesli.gguf"));
+        clear(&dir, &mine);
+        assert!(was.exists());
+        make("backup.gguf", 5); // not the one Fernsay got
+        clear(&dir, &none);
+        assert!(was.exists());
+        make("backup.gguf", size);
+        clear(&dir, &none);
+        assert!(!was.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }

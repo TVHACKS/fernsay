@@ -98,6 +98,18 @@ public final class Models extends BroadcastReceiver {
         finish(c, () -> { });
     }
 
+    /** The cleanup model that older versions downloaded. */
+    static File old(Context c) throws JSONException {
+        return file(c, list(c).getJSONObject("cleanup").getJSONObject("old").getString("to"));
+    }
+
+    /** Deletes that model when the better one is here. If it was chosen in Settings, it stays. */
+    private static void clear(Context c, JSONObject list) throws JSONException {
+        File old = old(c);
+        if (items(list, "cleanup").stream().allMatch(i -> here(c, i)) && old.length() == list.getJSONObject("cleanup").getJSONObject("old").getLong("size")
+                && !old.getPath().equals(Store.of(c).settings().text("backup"))) old.delete();
+    }
+
     /** Checks the files that have arrived and gives them their names, in the order of the list: the last file of the speech
      * model makes its folder count as one. */
     static void finish(Context c, Runnable then) {
@@ -121,6 +133,7 @@ public final class Models extends BroadcastReceiver {
                     }
                 }
                 if (more) Store.of(c).changed.run(); // loads them
+                clear(c, list);
             } catch (IOException | JSONException | NoSuchAlgorithmException e) {
                 Log.w("Fernsay", "download not finished: " + e);
             } finally {

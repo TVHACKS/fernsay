@@ -1,5 +1,5 @@
 //! The cleanup model on this device: llama.cpp's server, reachable from this machine only, closed with the app.
-use crate::{app::fail_soft, cleanup::{self, Local}, store::{self, Settings}};
+use crate::{app::fail_soft, cleanup::{self, Local}, rules::Near, store::{self, Settings}};
 use std::{collections::hash_map::RandomState, hash::BuildHasher, mem::{size_of, zeroed}, net::TcpListener, os::windows::{io::AsRawHandle, process::CommandExt}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, ptr::null, sync::{Mutex, PoisonError}, time::{Duration, Instant}};
 use windows_sys::Win32::System::{JobObjects::*, Threading::CREATE_NO_WINDOW};
 
@@ -70,9 +70,9 @@ pub fn warm(dir: &Path, set: &Settings) -> Option<(Duration, bool)> {
         let began = Instant::now();
         while began.elapsed() < Duration::from_secs(60) {
             let at = ready(dir, set)?;
-            if cleanup::local(set, &at, "hello there").is_ok() {
+            if cleanup::local(set, &at, "hello there", &Near::default()).is_ok() {
                 let t = Instant::now();
-                let _ = cleanup::local(set, &at, "um hello there, how are you");
+                let _ = cleanup::local(set, &at, "um hello there, how are you", &Near::default());
                 let npu = NOW.lock().unwrap_or_else(PoisonError::into_inner).server.as_ref().is_some_and(|s| s.npu);
                 return Some((t.elapsed(), npu));
             }
@@ -109,10 +109,13 @@ fn start(with: Vec<String>, npu: bool) -> Option<Server> {
     let addr = TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?;
     // Other programs on this machine can reach the port, so each start gets a key of its own.
     let key: String = (0..4).map(|i| format!("{:016x}", RandomState::new().hash_one(i))).collect();
+    let muesli = Path::new(&with[0]).file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("muesli"));
     let child = Command::new(llama().join("llama-server.exe"))
         .args(["-m", &with[0], "--host", "127.0.0.1", "--port", &addr.port().to_string(), "-t", &with[2], "--sleep-idle-seconds", &with[3], "-c", &with[4]])
         // Without a memory-mapped file there is one copy of the model in memory, not two.
         .args(["-np", "1", "--jinja", "--no-ui", "--load-mode", "none", "--cache-ram", "256"])
+        // Its instructions and the dictation are one message. With small steps the server keeps the part that stays the same.
+        .args(if muesli { &["-b", "64", "-ub", "64", "--checkpoint-min-step", "0"][..] } else { &[] })
         .args(if npu { ["--device", "HTP0", "-ngl", "99"] } else { ["--device", "none", "-ngl", "0"] })
         .env("LLAMA_API_KEY", &key)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
@@ -136,5 +139,5 @@ fn start(with: Vec<String>, npu: bool) -> Option<Server> {
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as _, size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
         AssignProcessToJobObject(job, child.as_raw_handle() as _);
     }
-    Some(Server { child, with, at: Local { addr, key }, npu })
+    Some(Server { child, with, at: Local { addr, key, muesli }, npu })
 }

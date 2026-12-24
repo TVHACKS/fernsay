@@ -1,5 +1,7 @@
 package app.fernsay;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /** Long dictations are cleaned a few sentences at a time while you still talk. Same rules as windows/src/ahead.rs. */
@@ -23,6 +25,27 @@ final class Ahead {
             if (run == PAUSE) return from + (i + PAUSE / 2) * BLOCK;
         }
         return -1;
+    }
+
+    /** Where a long recording is cut into pieces of 8 to 25 s: in the quietest 0.2 s. The speech model loses words in longer ones. */
+    static List<Integer> cuts(float[] audio) {
+        List<Integer> all = new ArrayList<>();
+        for (int from = 0; audio.length - from > 25 * Recorder.RATE; from = all.get(all.size() - 1)) {
+            float[] peaks = new float[20 * Recorder.RATE / BLOCK];
+            for (int i = 0; i < peaks.length; i++) for (int j = 0; j < BLOCK; j++) peaks[i] = Math.max(peaks[i], Math.abs(audio[from + i * BLOCK + j]));
+            int at = 0;
+            float least = Float.MAX_VALUE;
+            for (int i = peaks.length - 6; i >= LEAST / BLOCK; i--) {
+                float near = 0;
+                for (int j = i - 5; j < i + 5; j++) near = Math.max(near, peaks[j]);
+                if (near < least) {
+                    least = near;
+                    at = i;
+                }
+            }
+            all.add(from + at * BLOCK);
+        }
+        return all;
     }
 
     /** Whether these words are whole sentences and enough of them. */

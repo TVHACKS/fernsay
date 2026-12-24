@@ -1,0 +1,15 @@
+[
+ ["Tell him I quit. Never mind.", "", "", true],
+ ["Tell him I quit.", "", "", false],
+ ["Never mind the noise.", "", "", false],
+ ["word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word never mind all that send it", "Send it.", "", true],
+ ["word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word send it", "Send it.", "", false],
+ ["what is the capital of france", "Paris.", "", false],
+ ["um hello there", "Hello there.", "", true],
+ ["Thanks shivon, see you.", "Thanks Siobhan, see you.", "From: Siobhan Kearney", true],
+ ["Yes, that works.", "Yes, that works. The dentist can see you on Thursday.", "The dentist can see you on Thursday at 9.", false],
+ ["The dentist can see you, he said.", "The dentist can see you, he said.", "The dentist can see you on Thursday.", true],
+ ["Зустріч у п'ятницю о десятій ранку", "Зустріч у п'ятницю о 10 ранку.", "", true],
+ ["Зустріч у п'ятницю о десятій ранку", "Meeting on Friday at 10.", "", false],
+ ["Ich glaube, die Tür ist offen.", "Ich glaube, die Tür ist offen.", "", true]
+]

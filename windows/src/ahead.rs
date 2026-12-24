@@ -25,6 +25,21 @@ pub fn pause(audio: &[f32]) -> Option<usize> {
     None
 }
 
+/// A long recording in pieces of 8 to 25 s, each cut in the quietest 0.2 s. The speech model loses words in longer ones.
+pub fn pieces(mut audio: &[f32]) -> Vec<&[f32]> {
+    let mut all = vec![];
+    while audio.len() > 25 * RATE {
+        let peaks: Vec<f32> = audio[..20 * RATE].chunks_exact(BLOCK).map(|b| b.iter().fold(0f32, |m, s| m.max(s.abs()))).collect();
+        let near = |i: usize| peaks[i - 5..i + 5].iter().fold(0f32, |m, p| m.max(*p));
+        let at = (LEAST / BLOCK..peaks.len() - 5).rev().min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(peaks.len());
+        let (piece, rest) = audio.split_at(at * BLOCK);
+        all.push(piece);
+        audio = rest;
+    }
+    all.push(audio);
+    all
+}
+
 /// Whether these words are whole sentences and enough of them.
 pub fn whole(text: &str) -> bool {
     text.ends_with(['.', '?', '!']) && text.split_whitespace().count() >= WORDS
@@ -57,6 +72,17 @@ mod tests {
         let at = pause(&[said(9.0), hush(1.0), said(2.0), hush(1.0), said(1.0)].concat()).unwrap() as f32 / RATE as f32;
         assert!((12.0..13.0).contains(&at), "{at}");
         assert_eq!(pause(&[]), None);
+    }
+
+    #[test]
+    fn long_recordings_are_cut_where_it_is_quiet() {
+        let loud = |s: usize| vec![0.5; s * RATE];
+        let lengths = |a: &[f32]| pieces(a).iter().map(|p| p.len() as f32 / RATE as f32).collect::<Vec<_>>();
+        assert_eq!(lengths(&loud(25)), [25.0]);
+        assert_eq!(lengths(&[]), [0.0]);
+        let cut = lengths(&[loud(12), vec![0.01; RATE], loud(20)].concat());
+        assert!(cut.len() == 2 && (12.0..13.0).contains(&cut[0]) && cut[0] + cut[1] == 33.0, "{cut:?}");
+        assert!(lengths(&loud(70)).iter().all(|s| (5.0..=25.0).contains(s)));
     }
 
     #[test]

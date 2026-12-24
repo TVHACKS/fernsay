@@ -1,5 +1,5 @@
 """Runs the gateway against a stand-in model server. Usage: python3 -m unittest test_gateway"""
-import http.client, json, tempfile, threading, time, unittest
+import http.client, json, pathlib, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cleanup, gateway
 
@@ -93,6 +93,17 @@ class GatewayTest(unittest.TestCase):
         self.assertTrue(d["cleaned"])
         self.assertIn("Solid Craft, SolidCraft", Model.seen["messages"][0]["content"])
 
+    def test_the_app_and_the_text_nearby(self):
+        Model.reply = "Thanks Siobhan."
+        said = {"text": "thanks shivon"}
+        self.assertFalse(self.post(said)[1]["cleaned"])
+        self.assertTrue(self.post({**said, "near": {"app": "Outlook", "kind": "email", "before": "From: Siobhan"}})[1]["cleaned"])
+        self.assertEqual(Model.seen["messages"][-1]["content"], "<app>Outlook (email)</app>\n<before>From: Siobhan</before>\n<dictation>thanks shivon</dictation>")
+
+    def test_guard_cases_that_the_apps_share(self):
+        for raw, out, before, ok in json.loads((pathlib.Path(__file__).parents[1] / "shared/guard-cases.json").read_text(encoding="utf-8")):
+            self.assertEqual(cleanup.faithful(raw, out, before=before), ok, (raw, out))
+
     def test_own_instructions_and_limit(self):
         Model.reply = "Goodbye there."
         said = {"text": "um hello there"}
@@ -115,7 +126,8 @@ class GatewayTest(unittest.TestCase):
 
     def test_bad_requests(self):
         for body in (b"{", {"text": ""}, {"text": 5}, {}, [], {"text": "a", "terms": "b"}, {"text": "a", "terms": ["x" * 61]},
-                     {"text": "a", "system": 5}, {"text": "a", "system": "x" * 8001}, {"text": "a", "keep": 0}, {"text": "a", "keep": "70"}, {"text": "a", "keep": True}):
+                     {"text": "a", "system": 5}, {"text": "a", "system": "x" * 8001}, {"text": "a", "keep": 0}, {"text": "a", "keep": "70"}, {"text": "a", "keep": True},
+                     {"text": "a", "near": "b"}, {"text": "a", "near": {"before": 5}}, {"text": "a", "near": {"before": "x" * 1001}}):
             self.assertEqual(self.post(body)[0], 400, body)
         self.assertEqual(self.post({"text": "a" * 70000})[0], 413)
         self.assertEqual(self.post({"text": "a"}, path="/other")[0], 404)

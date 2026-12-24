@@ -4,8 +4,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Fernsay</title>
 <style>
-:root{color-scheme:light;--back:#fff;--side:#f7f7f7;--ink:#1d1d1f;--second:#6b6b70;--third:#77777c;--line:#e4e4e6;--card:#f5f5f6;--over:rgba(0,0,0,.045);--on:rgba(0,0,0,.08);--mark:#ffe58a;--ember:#c9431b;--accent:#c9431b;--switch:#c4c4c8}
-:root.dark{color-scheme:dark;--back:#1e1e1e;--side:#1a1a1a;--ink:#ececee;--second:#a0a0a5;--third:#8b8b90;--line:#333336;--card:#282829;--over:rgba(255,255,255,.055);--on:rgba(255,255,255,.1);--mark:#6b5712;--ember:#ff6b3d;--accent:#ff6b3d;--switch:#5a5a5e}
+:root{color-scheme:light;--back:#fff;--side:#f7f7f7;--ink:#1d1d1f;--second:#6b6b70;--third:#77777c;--line:#e4e4e6;--card:#f5f5f6;--over:rgba(0,0,0,.045);--on:rgba(0,0,0,.08);--mark:#ffe58a;--accent:#1d1d1f;--switch:#c4c4c8}
+:root.dark{color-scheme:dark;--back:#1e1e1e;--side:#1a1a1a;--ink:#ececee;--second:#a0a0a5;--third:#8b8b90;--line:#333336;--card:#282829;--over:rgba(255,255,255,.055);--on:rgba(255,255,255,.1);--mark:#6b5712;--accent:#ececee;--switch:#5a5a5e}
 *{box-sizing:border-box}
 body{position:fixed;inset:0;zoom:var(--zoom,1);margin:0}
 body{display:flex;background:var(--back);color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none;cursor:default}
@@ -44,6 +44,7 @@ h2 span{font-weight:400;color:var(--third);margin-left:5px;font-size:12px}
 .take>i{display:grid;place-items:center;background:var(--on);color:var(--second);font:600 10px "Segoe UI",sans-serif}
 .words{flex:1;min-width:0;display:block;text-align:left;white-space:pre-line;overflow-wrap:anywhere;cursor:default}
 .words span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.take:not(.open) .words{white-space:normal}
 .open .words span{display:block;user-select:text;cursor:text}
 .words em{display:block;font-style:normal;color:var(--third);font-size:11.5px;margin-top:4px}
 mark{background:var(--mark);color:inherit;border-radius:2px}
@@ -70,7 +71,7 @@ form input:focus{border-color:var(--accent)}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
 .bar{display:flex;align-items:center;gap:12px;padding:9px 24px;border-top:1px solid var(--line);font-size:12.5px}
 .bar[hidden]{display:none}
-.bar button{color:var(--ember);font-weight:600}
+.bar button{color:var(--accent);font-weight:600}
 .set{flex:1;overflow-y:auto;padding:22px 24px 32px}
 .set>*{max-width:560px;margin:0 auto 20px}
 .box{background:var(--card);border-radius:10px;padding:0 14px}
@@ -145,14 +146,14 @@ textarea.text{height:200px;padding:8px 10px;resize:vertical}
 output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
 .push[disabled]{opacity:.6}
 .set h2{margin:0 auto 8px;padding:0 14px;display:flex;align-items:baseline;justify-content:space-between}
-.set h2 button{color:var(--ember);font-size:12.5px;padding:4px 0}
+.set h2 button{color:var(--accent);font-size:12.5px;padding:4px 0}
 .deep>summary{font-size:15px;font-weight:600;padding:10px 14px;border-radius:10px;background:var(--card);margin-bottom:20px}
 .set .box{margin-bottom:20px}
 .any{flex:1 0 100%;padding:0 0 6px}
 .any label{display:block;color:var(--second);font-size:12px}
 input[type=range]{appearance:none;display:block;width:100%;height:28px;margin:0;background:none}
 .look{display:flex;align-items:center;justify-content:center;gap:28px;min-height:84px}
-.look i{display:flex;align-items:center;justify-content:center;background:var(--button);color:var(--ink2)}
+.look i{display:flex;align-items:center;justify-content:center;background:var(--button);color:var(--ink2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink2) 35%,transparent)}
 .look .disc{width:calc(52px*var(--size));height:calc(52px*var(--size));border-radius:50%}
 .look .disc::after{content:"";width:35%;height:35%;border-radius:50%;background:currentColor}
 .look .small{width:var(--dot);height:var(--dot);border-radius:50%}
@@ -203,7 +204,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;m
 <section id="settings" hidden>
 <header><div><h1>Settings</h1></div></header>
 <div class="set"><div id="basic"></div><details class="deep"><summary>Advanced</summary><div id="deep"></div></details>
-<div class="foot"><p>Fernsay <span id="version"></span> is free software under the GNU General Public License 3. <button id="source" style="color:var(--ember)">Source code</button></p><p>The look follows <button id="credit" style="color:var(--ember)">Saylark for Mac</button> by Bilal Tahir.</p><details><summary>Privacy</summary><pre id="privacy"></pre></details><details><summary>Licenses</summary><pre id="licenses"></pre></details></div>
+<div class="foot"><p>Fernsay <span id="version"></span> is free software under the GNU General Public License 3. <button id="source" style="color:var(--accent)">Source code</button> · <button id="report" style="color:var(--accent)">Report a problem</button></p><p>The look follows <button id="credit" style="color:var(--accent)">Saylark for Mac</button> by Bilal Tahir.</p><details><summary>Privacy</summary><pre id="privacy"></pre></details><details><summary>Licenses</summary><pre id="licenses"></pre></details></div>
 </div></section>
 </main>
 <script>
@@ -386,10 +387,10 @@ function paint(){
   const s=S.set,css=(k,v)=>document.documentElement.style.setProperty(k,v),d=dark();
   document.documentElement.classList.toggle("dark",d);
   if(!s.accent)return;
-  const a=readable(s.accent,d?"#1e1e1e":"#ffffff");css("--accent",a);css("--knob",ink(a)==="#ffffff"?"#fff":"#1d1d1f");
+  /* Black, white and gray turn into the color of the text. */const v=rgb(s.accent),a=Math.max(...v)-Math.min(...v)<12?d?"#ececee":"#1d1d1f":readable(s.accent,d?"#1e1e1e":"#ffffff");css("--accent",a);css("--knob",ink(a)==="#ffffff"?"#fff":"#1d1d1f");
   css("--zoom",s.text/100);if(s.pill)css("--pill",s.pill);
   if(phone){
-    css("--size",s.size/100);css("--dot",s.dot+"px");css("--button",s.color);css("--ink2",contrast(s.color,"#f2a638")>=4.5?"#f2a638":ink(s.color));
+    css("--size",s.size/100);css("--dot",s.dot+"px");css("--button",s.color);css("--ink2",contrast(s.color,s.accent)>=4.5?s.accent:ink(s.color));
     sample.querySelectorAll(".disc,.small").forEach(e=>e.style.opacity=s.opacity/100);
   }
 }
@@ -411,7 +412,7 @@ function need(){
   all.forEach((n,i)=>{const r=$("need").children[i];r.querySelector("small").textContent=n.why;if(n.at!==undefined){const p=r.querySelector("progress");p.value=n.at;p.setAttribute("aria-label",n.title)}});
   if(phone&&!asking&&all.some(n=>n.at!==undefined))asking=setTimeout(()=>{asking=0;tell({do:"need"})},1000);
 }
-$("credit").onclick=()=>tell({do:"credit"});$("source").onclick=()=>tell({do:"source"});
+$("credit").onclick=()=>tell({do:"credit"});$("source").onclick=()=>tell({do:"source"});$("report").onclick=()=>tell({do:"report"});
 const sample=make("div",{className:"look"},make("i",{className:"disc"}),make("i",{className:"small"}),make("i",{className:"pill"},...[.12,.45,.32,.78,1,.55,.8,.42,.52,.16].map((h,i)=>{const b=make("b");b.style.height=Math.max(2.6,h*26)+"px";b.style.animationDelay=-i*.37+"s";return b})));
 sample.setAttribute("aria-hidden","true");
 if(phone)document.body.classList.add("phone");
@@ -422,7 +423,7 @@ function voices(ms){
   const now=still.matches?1.300:ms/1000,said=age=>{const t=now-age;return Math.max(0,.55+.45*Math.sin(t*8.300))*(.55+.45*Math.sin(t*1.700+1))};
   for(const n of["seeds","trace","wave"]){
     const c=$(n).querySelector("canvas").getContext("2d");c.setTransform(3,0,0,3,0,0);c.clearRect(0,0,104,32);
-    c.fillStyle=c.strokeStyle=S.set.accent;c.lineWidth=1.600;c.beginPath();
+    c.fillStyle=c.strokeStyle=contrast(S.set.accent,S.set.pill)<2?ink(S.set.pill):S.set.accent;c.lineWidth=1.600;c.beginPath();
     if(n==="seeds")for(let i=0;i<5;i++){const r=Math.abs(i-2),h=5+Math.pow(said(r*.07),.85)*(1-r*.18)*13;c.roundRect(29.500+i*10,16-h/2,5,h,2.500)}
     else for(let side=n==="trace"?-1:1;side<2;side+=2)for(let i=0;i<=152;i++){const back=(side<0?152-i:i)/2,l=said(back/52),x=90-back,y=n==="trace"?side*(.75+Math.pow(l,1.800)*7.300):8*Math.pow(l,1.200)*Math.sin(6.283*(now*52-back)/13);c.lineTo(x,16+y)}
     n==="wave"?c.stroke():c.fill();

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the code on the JVM, then builds and signs ../dist/fernsay.apk. Needs the Android SDK and JDK 21. No Gradle.
+# Checks the code on the JVM, then builds and signs ../dist/fernsay.apk and, for Google Play, ../dist/fernsay.aab. Needs the Android SDK and JDK 21. No Gradle.
 set -euo pipefail
 cd "$(dirname "$0")"
 R=$HOME/redownload/fernsay/android; S=$HOME/Android/Sdk; B=$S/build-tools/35.0.0; P=$S/platforms/android-36/android.jar
@@ -18,10 +18,11 @@ get llama-b13565.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13
 get npu-b13565.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13565/llama-b13565-bin-android-arm64-snapdragon.tar.gz db61459a16782f7506110a4cafd8b1cf521a73bd392d887aac4609b1172d06c1
 get kotlin.jar https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar f31cc53f105a7e48c093683bbd5437561d1233920513774b470805641bedbc09
 get json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar 3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
+get bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
 
 # json.jar comes before android.jar, whose own JSON classes are empty stubs.
-javac -d "$W/test" -cp "$R/json.jar:$P" src/app/fernsay/{Config,Net,Tidy,Sounds,Store,Look,Ahead,Learn,Recorder}.java test/Checks.java
-java -ea -cp "$R/json.jar:$W/test:$P" app.fernsay.Checks ../server/prompt.json ../shared/words.txt ../shared/{dictionary-cases,learn-cases,settings,undo-cases}.json
+javac -d "$W/test" -cp "$R/json.jar:$P" src/app/fernsay/{Config,Net,Tidy,Rules,Sounds,Store,Look,Ahead,Learn,Recorder}.java test/Checks.java
+java -ea -cp "$R/json.jar:$W/test:$P" app.fernsay.Checks ../server/prompt.json ../shared/words.txt ../shared/{dictionary-cases,learn-cases,settings,undo-cases,rule-cases,guard-cases}.json
 
 unzip -qo "$R/sherpa.aar" classes.jar 'jni/arm64-v8a/*' -d "$W"
 cp "$W"/jni/arm64-v8a/lib{onnxruntime,sherpa-onnx-jni}.so "$W/apk/lib/arm64-v8a/"
@@ -39,7 +40,7 @@ android -Wl,-soname,libfernsay-bridge.so ../shared/npu.c -L"$W/npu/stub" -lferns
 # The debug data in these files is most of their size.
 "$L/llvm-strip" --strip-unneeded "$W"/apk/lib/arm64-v8a/*.so
 cp "$W"/npu/libggml-htp-v*.so "$W/apk/lib/arm64-v8a/" # programs for the NPU itself, left as they are
-cp ../server/prompt.json ../shared/{words.txt,window.html,settings.json,models.json} ../{THIRD_PARTY,PRIVACY}.md "$W/apk/assets/"
+cp ../server/prompt.json ../shared/{words.txt,window.html,settings.json,models.json,apps.json} ../{THIRD_PARTY,PRIVACY}.md "$W/apk/assets/"
 
 "$B/aapt2" compile --dir res -o "$W/res.zip"
 M=AndroidManifest.xml J=$(ls src/app/fernsay/*.java)
@@ -58,4 +59,16 @@ if [ ! -f "$K/app.jks" ]; then
 fi
 mkdir -p ../dist
 "$B/apksigner" sign --ks "$K/app.jks" --ks-pass "file:$K/app.pass" --v4-signing-enabled false --out ../dist/fernsay.apk "$W/aligned.apk"
-ls -la ../dist/fernsay.apk
+
+# The same app as a bundle, from which Google Play makes the downloads. The libraries must stay files: Android has to run libllama-server.so.
+if [ -z "${TIMING:-}" ]; then
+  rm -rf "$W/bundle" ../dist/fernsay.aab; mkdir -p "$W"/bundle/{manifest,dex}
+  "$B/aapt2" link --proto-format -o "$W/proto.apk" -I "$P" --manifest "$M" "$W/res.zip"
+  unzip -qo "$W/proto.apk" -d "$W/bundle"; mv "$W/bundle/AndroidManifest.xml" "$W/bundle/manifest/"
+  cp "$W"/apk/*.dex "$W/bundle/dex/"; cp -r "$W/apk/lib" "$W/apk/assets" "$W/bundle/"
+  jar cMf "$W/base.zip" -C "$W/bundle" .
+  echo '{"optimizations": {"uncompressNativeLibraries": {"enabled": false}}}' > "$W/bundle.json"
+  java -jar "$R/bundletool.jar" build-bundle --modules="$W/base.zip" --config="$W/bundle.json" --output=../dist/fernsay.aab
+  jarsigner -keystore "$K/app.jks" -storepass:file "$K/app.pass" -sigalg SHA256withRSA -digestalg SHA-256 ../dist/fernsay.aab fernsay > /dev/null
+fi
+ls -la ../dist/fernsay.a*

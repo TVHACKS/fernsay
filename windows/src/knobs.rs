@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub const LIST: &str = include_str!("../../shared/settings.json");
 /// Accents were stored by name before they could be any color.
-const NAMED: [(&str, &str); 4] = [("ember", "#ff6b3d"), ("mint", "#45e0a8"), ("amber", "#ffc44a"), ("white", "#f5f5f5")];
+const NAMED: [(&str, &str); 4] = [("ember", "#ff6b3d"), ("mint", "#45e0a8"), ("amber", "#ffc44a"), ("white", "#ffffff")];
 
 /// Every setting that Windows has.
 pub fn items() -> &'static [Value] {

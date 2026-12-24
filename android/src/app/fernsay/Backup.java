@@ -21,7 +21,7 @@ final class Backup {
     final JSONObject prompt;
     private Process server;
     private int port;
-    private boolean npu;
+    private boolean npu, muesli; // whether its model was trained on Muesli's own prompt
     private List<String> with = List.of(), failed = List.of(); // the settings it runs with, and those that failed on the NPU
 
     Backup(Context c, JSONObject prompt) {
@@ -52,12 +52,15 @@ final class Backup {
             port = s.getLocalPort();
         }
         with = want;
+        muesli = model.getName().toLowerCase(java.util.Locale.ROOT).contains("muesli");
         npu = want.get(4).equals("npu") && hasNpu(context) && !failed.equals(want);
         String libs = context.getApplicationInfo().nativeLibraryDir;
         List<String> line = new ArrayList<>(List.of(libs + "/libllama-server.so", "-m", want.get(0), "--host", "127.0.0.1", "--port", "" + port,
                 "-t", want.get(1), "-c", want.get(2), "--sleep-idle-seconds", want.get(3), "-np", "1", "--jinja", "--no-ui", "--cache-ram", "256"));
         // Without a memory-mapped file there is one copy of the model in memory, not two.
         line.addAll(npu ? List.of("--load-mode", "none", "--device", "HTP0", "-ngl", "99") : List.of("--device", "none", "-ngl", "0"));
+        // Its instructions and the dictation are one message. With small steps the server keeps the part that stays the same.
+        if (muesli) line.addAll(List.of("-b", "64", "-ub", "64", "--checkpoint-min-step", "0"));
         ProcessBuilder b = new ProcessBuilder(line);
         b.environment().put("LD_LIBRARY_PATH", npu ? libs + ":" + VENDOR : libs);
         if (npu) b.environment().put("ADSP_LIBRARY_PATH", libs);
@@ -67,14 +70,14 @@ final class Backup {
         server = b.start();
     }
 
-    /** Loads the model and the prompt, so the next request is fast. Returns when it is ready or has failed. */
-    void warm(Config set) throws IOException, InterruptedException {
+    /** Loads the model, the prompt and the text nearby, so the next request is fast. Returns when it is ready or has failed. */
+    void warm(Config set, Rules.Near near) throws IOException, InterruptedException {
         for (int t = 0; t < 2; t++) {
             long end = SystemClock.elapsedRealtime() + 40_000;
             while (SystemClock.elapsedRealtime() < end) {
                 try {
                     ready(set);
-                    tidy("hello there", set);
+                    tidy("hello there", near, set);
                     return;
                 } catch (JSONException | IOException e) {
                     if (!set.here() || store.cleanupModel(set) == null) throw new IOException(e.getMessage());
@@ -91,9 +94,9 @@ final class Backup {
         throw new IOException("the model did not start");
     }
 
-    String tidy(String text, Config set) throws IOException, JSONException {
+    String tidy(String text, Rules.Near near, Config set) throws IOException, JSONException {
         if (server == null) throw new IOException("not started");
-        return Tidy.local(port, key, prompt, text, set);
+        return Tidy.local(port, key, prompt, text, near, set, muesli);
     }
 
     /** What the "Test" button says about this phone's model. */
@@ -104,9 +107,9 @@ final class Backup {
             failed = List.of(); // a new test gives the NPU a new chance
         }
         try {
-            warm(set);
+            warm(set, Rules.Near.NONE);
             long t = SystemClock.elapsedRealtime();
-            tidy("um hello there, how are you", set);
+            tidy("um hello there, how are you", Rules.Near.NONE, set);
             t = SystemClock.elapsedRealtime() - t;
             String where = npu ? "Works on the NPU." : set.text("device").equals("npu") ? "The NPU did not work, so Fernsay uses the processor." : "Works on the processor.";
             return where + " It answered in " + t + " ms.";

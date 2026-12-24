@@ -19,7 +19,7 @@ pub enum Field {
     Unknown,
 }
 
-type Ask = Box<dyn FnOnce(Field) + Send>;
+type Ask = Box<dyn FnOnce(Option<&IUIAutomation>) + Send>;
 
 /// Asks on a thread of its own, because an app that hangs also hangs the question.
 pub struct Eyes(Sender<Ask>);
@@ -30,14 +30,23 @@ impl Eyes {
         std::thread::spawn(move || unsafe {
             let service = connect();
             for answer in asks {
-                answer(service.as_ref().map_or(Field::Unknown, |s| look(s)));
+                answer(service.as_ref());
             }
         });
         Eyes(send)
     }
 
     pub fn ask(&self, answer: impl FnOnce(Field) + Send + 'static) {
-        let _ = self.0.send(Box::new(answer));
+        let _ = self.0.send(Box::new(|s| answer(s.map_or(Field::Unknown, |s| unsafe { look(s) }))));
+    }
+
+    /// The text in front of the cursor, at most `most` characters. None when the app does not tell, or takes too long.
+    pub fn before(&self, most: usize) -> Option<String> {
+        let (send, got) = channel();
+        let _ = self.0.send(Box::new(move |s| {
+            let _ = send.send(s.and_then(|s| unsafe { before(s, most) }));
+        }));
+        got.recv_timeout(Duration::from_millis(600)).ok()?
     }
 
     /// Waits for the answer, but not for long.
@@ -115,6 +124,21 @@ unsafe fn read(service: &IUIAutomation) -> Option<String> {
         Err(_) => text.DocumentRange().ok()?,
     };
     part.GetText(MOST).ok().map(|t| t.to_string())
+}
+
+/// The text between the cursor and the characters in front of it. Never from a password field.
+unsafe fn before(service: &IUIAutomation, most: usize) -> Option<String> {
+    let at = service.GetFocusedElement().ok()?;
+    if at.CurrentIsPassword().ok()?.as_bool() {
+        return None;
+    }
+    let text = at.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok()?;
+    let cursor = text.GetSelection().and_then(|s| s.GetElement(0)).ok()?;
+    cursor.MoveEndpointByRange(TextPatternRangeEndpoint_End, &cursor, TextPatternRangeEndpoint_Start).ok()?;
+    cursor.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -(most as i32)).ok()?;
+    // Windows ends lines with a carriage return, and an app can hand out more than it was asked for.
+    let got = cursor.GetText(most as i32 * 2).ok()?.to_string().replace("\r\n", "\n").replace('\r', "\n");
+    Some(got.chars().skip(got.chars().count().saturating_sub(most)).collect())
 }
 
 unsafe fn look(service: &IUIAutomation) -> Field {

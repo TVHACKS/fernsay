@@ -9,7 +9,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Runs on a normal JVM: java -ea app.fernsay.Checks prompt.json words.txt dictionary-cases.json learn-cases.json settings.json undo-cases.json */
+/** Runs on a normal JVM: java -ea app.fernsay.Checks prompt.json words.txt dictionary-cases.json learn-cases.json settings.json undo-cases.json rule-cases.json guard-cases.json */
 public final class Checks {
     public static void main(String[] a) throws Exception {
         Sounds.load(Files.newInputStream(Path.of(a[1])));
@@ -22,6 +22,15 @@ public final class Checks {
 
         for (Object c : new JSONArray(Files.readString(Path.of(a[5])))) same(Tidy.takeBack(((JSONArray) c).getString(0)), ((JSONArray) c).getString(1));
 
+        JSONObject rules = new JSONObject(Files.readString(Path.of(a[6])));
+        for (String rule : rules.keySet()) for (Object o : rules.getJSONArray(rule)) {
+            JSONArray c = (JSONArray) o;
+            JSONObject at = c.length() < 3 ? new JSONObject() : c.getJSONObject(2);
+            Rules.Near near = new Rules.Near(at.optString("app"), at.optString("kind"), at.optString("before"));
+            String text = c.getString(0);
+            same(rule.equals("unfill") ? Rules.unfill(text) : rule.equals("spell") ? Rules.spell(text, near) : Rules.fit(text, near), c.getString(1));
+        }
+
         JSONObject learn = new JSONObject(Files.readString(Path.of(a[3])));
         List<String> known = learn.getJSONArray("listed").toList().stream().map(String::valueOf).toList();
         for (Object o : learn.getJSONArray("cases")) {
@@ -32,29 +41,37 @@ public final class Checks {
 
         Config.load(Files.readString(Path.of(a[4])));
         Config plain = new Config(new JSONObject());
-        same(List.of(plain.num("hold"), plain.text("device"), plain.num("idle"), plain.on("buzz"), plain.color("color"), Config.has("key")), List.of(250, "npu", 5, true, Look.TEAL, false));
+        same(List.of(plain.num("hold"), plain.text("device"), plain.num("idle"), plain.on("buzz"), plain.color("color"), Config.has("key")), List.of(250, "npu", 5, true, Look.BLACK, false));
         Config odd = new Config(new JSONObject("{hold:-5,size:1e9,opacity:'80',color:'red',accent:'#ABCDEF',source:'cloud',buzz:1,shrink:0.4}"));
-        same(List.of(odd.num("hold"), odd.num("size"), odd.num("opacity"), odd.color("color"), odd.text("accent"), odd.text("source"), odd.on("buzz"), odd.num("shrink")), List.of(100, 140, 100, Look.TEAL, "#abcdef", "auto", true, 0));
+        same(List.of(odd.num("hold"), odd.num("size"), odd.num("opacity"), odd.color("color"), odd.text("accent"), odd.text("source"), odd.on("buzz"), odd.num("shrink")), List.of(100, 140, 100, Look.BLACK, "#abcdef", "auto", true, 0));
 
         ahead();
         JSONObject prompt = new JSONObject(Files.readString(Path.of(a[0])));
         Config set = config("");
         set.terms.addAll(t);
-        String many = "word ".repeat(40);
-        same(List.of(Tidy.faithful("Tell him I quit. Never mind.", "", "", prompt, 70), Tidy.faithful("Tell him I quit.", "", "", prompt, 70), Tidy.faithful("Never mind the noise.", "", "", prompt, 70),
-                Tidy.faithful(many + "never mind all that send it", "Send it.", "", prompt, 70), Tidy.faithful(many + "send it", "Send it.", "", prompt, 70)), List.of(true, false, false, true, false));
+        for (Object o : new JSONArray(Files.readString(Path.of(a[7])))) {
+            JSONArray c = (JSONArray) o;
+            if (Tidy.faithful(c.getString(0), c.getString(1), "", c.getString(2), prompt, 70) != c.getBoolean(3)) throw new AssertionError(c);
+        }
+        Rules.Near none = Rules.Near.NONE;
         String said = "um whats the capital of peru";
-        same(Tidy.local(serve(200, chat("What's the capital of Peru?", "stop")), "k", prompt, said, set), "What's the capital of Peru?");
-        same(Tidy.local(serve(200, chat("Lima, which lies on the coast.", "stop")), "k", prompt, said, set), said);
-        fails(() -> Tidy.local(serve(200, chat("What's the", "length")), "k", prompt, said, set));
-        same(Tidy.remote("hi", config("http://127.0.0.1:" + serve(200, "{\"text\":\"Hi é.\"}") + "/"), prompt), "Hi é.");
+        same(Tidy.local(serve(200, chat("What's the capital of Peru?", "stop")), "k", prompt, said, none, set, false), "What's the capital of Peru?");
+        same(Tidy.local(serve(200, chat("Lima, which lies on the coast.", "stop")), "k", prompt, said, none, set, false), said);
+        fails(() -> Tidy.local(serve(200, chat("What's the", "length")), "k", prompt, said, none, set, false));
+        Config bare = new Config(new JSONObject()), word = new Config(new JSONObject("{terms:[{word:Fernsay}]}"));
+        java.util.function.BiFunction<Config, Rules.Near, String> asked = (c, near) -> Tidy.muesli(c, prompt, "um hi", near).getJSONArray("messages").getJSONObject(0).getString("content").split("phrasing\\.", 2)[1];
+        same(asked.apply(bare, none), "\n\num hi");
+        same(asked.apply(word, new Rules.Near("Slack", "chat", "Ask Siobhan. ")), "\n\n<APP-CONTEXT>\nApp: Slack\nOCR screen text: Ask Siobhan.\nFernsay\n</APP-CONTEXT>\n\num hi");
+        same(asked.apply(word, none), "\n\n<APP-CONTEXT>\nApp: Unknown\nOCR screen text: Fernsay\n</APP-CONTEXT>\n\num hi");
+        same(asked.apply(bare, new Rules.Near("X", "", "é".repeat(3000))).split("CONTEXT>\n", 2)[1].split("</APP")[0].length(), 1200);
+        same(Tidy.remote("hi", Rules.Near.NONE, config("http://127.0.0.1:" + serve(200, "{\"text\":\"Hi é.\"}") + "/"), prompt), "Hi é.");
         for (String[] c : new String[][] {{"127.0.0.1:" + serve(503, "{\"text\":\"x\"}"), "busy"}, {"127.0.0.1:" + serve(401, "{}"), "password"}, {"127.0.0.1:" + serve(200, "{}"), "Something else"},
                 {"127.0.0.1:9", "No answer"}, {"not an address", "does not work"}, {"http://8.8.8.8", "https"}}) {
-            fails(() -> Tidy.remote("hi", config(c[0]), prompt));
+            fails(() -> Tidy.remote("hi", Rules.Near.NONE, config(c[0]), prompt));
             if (!Tidy.test(config(c[0]), prompt).contains(c[1])) throw new AssertionError(c[0] + ": " + Tidy.test(config(c[0]), prompt));
         }
         same(Tidy.test(config(""), prompt), "Type the server's address first.");
-        fails(() -> Tidy.remote("hi", new Config(new JSONObject().put("gateway", "127.0.0.1:9").put("token", "k\r\nX: y")), prompt));
+        fails(() -> Tidy.remote("hi", Rules.Near.NONE, new Config(new JSONObject().put("gateway", "127.0.0.1:9").put("token", "k\r\nX: y")), prompt));
         addresses();
         servers(prompt);
 
@@ -97,10 +114,11 @@ public final class Checks {
         s.clearHistory();
         same(s.takes(now).length(), 0);
 
-        same(Look.ink(Look.TEAL), Look.AMBER);
-        same(Look.ink(0xFFFFFFFF), 0xFF101414);
+        same(Look.ink(Look.BLACK, Look.WHITE), Look.WHITE);
+        same(Look.ink(Look.WHITE, Look.WHITE), Look.BLACK);
+        same(Look.ink(0xFF123A3F, 0xFFF2A638), 0xFFF2A638);
         for (int c = 0; c < 0x1000000; c += 0x010F0B) {
-            if (Look.contrast(c, Look.ink(c)) < 4.2) throw new AssertionError("marks too faint on " + Integer.toHexString(c));
+            if (Look.contrast(c, Look.ink(c, 0xFFF2A638)) < 4.2) throw new AssertionError("marks too faint on " + Integer.toHexString(c));
         }
         same(Look.loud(.004f), 0f);
         same(Look.loud(1), 1f);
@@ -128,6 +146,12 @@ public final class Checks {
         same(cut > 12 * Recorder.RATE && cut < 13 * Recorder.RATE, true);
         same(Ahead.pause(all, cut, at), -1);
         same(Ahead.pause(all, 0, 9 * Recorder.RATE), -1);
+        same(Ahead.cuts(all).size() + Ahead.cuts(new float[0]).size(), 0);
+        float[] more = java.util.Arrays.copyOf(all, 33 * Recorder.RATE);
+        java.util.Arrays.fill(more, at, more.length, .5f);
+        same(Ahead.cuts(more).size(), 1);
+        cut = Ahead.cuts(more).get(0);
+        same(cut > 12 * Recorder.RATE && cut < 13 * Recorder.RATE, true);
         same(Ahead.whole("word ".repeat(19) + "end.") && !Ahead.whole("word ".repeat(30)) && !Ahead.whole("Short one."), true);
         same(Ahead.corrects("No, wait. On Tuesday.") && Ahead.corrects("I mean three") && Ahead.corrects("Scratch that."), true);
         same(Ahead.corrects("Now we go") || Ahead.corrects("I meant it") || Ahead.corrects(""), false);
@@ -156,21 +180,25 @@ public final class Checks {
         List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         int port = serve(asked, 400, no, 400, no, 200, chat("What's the capital of Peru?", "stop"), 200, chat("Lima, which lies on the coast.", "stop"), 400, no, 400, no);
         Config me = other(port, "qwen/qwen3-8b");
-        same(Tidy.remote(raw, me, prompt), "What's the capital of Peru?");
-        same(Tidy.remote(raw, me, prompt), raw);
+        same(Tidy.remote(raw, Rules.Near.NONE, me, prompt), "What's the capital of Peru?");
+        same(Tidy.remote(raw, Rules.Near.NONE, me, prompt), raw);
         List<String> has = asked.stream().map(r -> (r.contains("reasoning_effort") ? "r" : "") + (r.contains("chat_template_kwargs") ? "c" : "") + (r.contains("temperature") ? "t" : "")).toList();
         same(has, List.of("rct", "ct", "t", "t"));
         JSONObject body = new JSONObject(asked.get(0));
         same(body.getString("model"), "qwen/qwen3-8b");
         same(body.getJSONArray("messages").getJSONObject(body.getJSONArray("messages").length() - 1).getString("content"), "<dictation>" + raw + "</dictation>");
+        List<String> last = new java.util.concurrent.CopyOnWriteArrayList<>();
+        same(Tidy.remote("thanks shivon", new Rules.Near("Outlook", "email", "From: Siobhan"), other(serve(last, 200, chat("Thanks Siobhan.", "stop")), "m"), prompt), "Thanks Siobhan.");
+        body = new JSONObject(last.get(0));
+        same(body.getJSONArray("messages").getJSONObject(body.getJSONArray("messages").length() - 1).getString("content"), "<app>Outlook (email)</app>\n<before>From: Siobhan</before>\n<dictation>thanks shivon</dictation>");
         try {
-            Tidy.remote("hi", me, prompt);
+            Tidy.remote("hi", Rules.Near.NONE, me, prompt);
             throw new AssertionError("should have failed");
         } catch (java.io.IOException e) {
             same(Tidy.trouble(e, false), "The server refused (status 400): Unrecognized request argument");
         }
-        same(Tidy.remote("hi", other(serve(200, chat("<think>\\nHe says hi.\\n</think>\\n\\nHi.", "stop")), ""), prompt), "Hi.");
-        fails(() -> Tidy.remote("hi", other(serve(200, chat("<think>He says", "stop")), ""), prompt));
+        same(Tidy.remote("hi", Rules.Near.NONE, other(serve(200, chat("<think>\\nHe says hi.\\n</think>\\n\\nHi.", "stop")), ""), prompt), "Hi.");
+        fails(() -> Tidy.remote("hi", Rules.Near.NONE, other(serve(200, chat("<think>He says", "stop")), ""), prompt));
         String two = "{\"data\":[{\"id\":\"a\"},{\"id\":\"x/b\"}]}";
         same(Tidy.models(other(serve(200, two), "")), List.of("a", "x/b"));
         for (Object[] c : new Object[][] {{"", "choose a model", 200, two}, {"gone", "choose a model", 200, two}, {"a", "no model yet", 200, "{\"data\":[]}"},

@@ -1,5 +1,5 @@
 //! Dictionary fixes, and tidying by the server's model or the one on this device.
-use crate::{net::{ask, bad, Place}, sounds, store::Settings};
+use crate::{net::{ask, bad, Place}, rules::{self, Near}, sounds, store::Settings};
 use serde_json::{json, Value};
 use std::{collections::HashMap, io::{ErrorKind, Result}, net::SocketAddr, sync::{mpsc, Mutex, PoisonError}, time::{Duration, Instant}};
 
@@ -35,6 +35,14 @@ pub fn fix_terms(text: &str, terms: &[Term]) -> String {
         out = done;
     }
     sounds::fix(&out, terms.iter().map(|t| t.word.as_str()))
+}
+
+/// What the rules can do before the model reads it: no "um", the dictionary's words, and the names from the text nearby.
+pub fn prepare(raw: &str, set: &Settings, near: &Near) -> String {
+    if set.text("source") == "off" {
+        return fix_terms(raw, &set.terms);
+    }
+    rules::spell(&fix_terms(&rules::unfill(raw), &set.terms), near)
 }
 
 /// Length of `heard` at the start of `text` when it ends on a word boundary.
@@ -110,26 +118,29 @@ pub fn take_back(text: &str) -> String {
 pub struct Local {
     pub addr: SocketAddr,
     pub key: String,
+    /// Whether its model is a Muesli model, which was trained on a prompt of its own.
+    pub muesli: bool,
 }
 
-/// Runs while you talk: true when the server's model answers. If not, it gets the model on this device ready.
-pub fn scout(set: &Settings, backup: Option<&Local>) -> bool {
+/// Runs while you talk: true when the server's model answers. If not, it gets the model on this device ready. That model also reads
+/// the text nearby then, so it only has to read the dictation later.
+pub fn scout(set: &Settings, backup: Option<&Local>, near: &Near) -> bool {
     let server = matches!(set.text("source"), "auto" | "server") && knock(set).unwrap_or(false);
     if !server {
-        let _ = backup.map(|b| local(set, b, "hello there"));
+        let _ = backup.map(|b| local(set, b, "hello there", near));
     }
     server
 }
 
 /// The finished text and where it was tidied: the server when `server` is true, else this device, else as spoken.
-pub fn tidy(set: &Settings, backup: Option<&Local>, heard: &str, server: bool) -> (String, &'static str) {
+pub fn tidy(set: &Settings, backup: Option<&Local>, heard: &str, near: &Near, server: bool) -> (String, &'static str) {
     if heard.trim().is_empty() {
         return (String::new(), "as spoken");
     }
-    if let Some(t) = server.then(|| remote(set, heard, wait(set, heard)).ok()).flatten() {
+    if let Some(t) = server.then(|| remote(set, heard, near, wait(set, heard)).ok()).flatten() {
         return (t, "server");
     }
-    match backup.and_then(|b| local(set, b, heard).ok()) {
+    match backup.and_then(|b| local(set, b, heard, near).ok()) {
         Some(t) => (t, "this device"),
         None => (heard.to_string(), "as spoken"),
     }
@@ -156,7 +167,7 @@ fn place(set: &Settings) -> Result<Place> {
 
 /// The whole prompt, to load the model and warm it up. One token is enough: small models chat when they get a greeting.
 fn hello(set: &Settings) -> Value {
-    let mut body = prompt(set, "hello there");
+    let mut body = prompt(set, "hello there", &Near::default());
     body["max_tokens"] = 1.into();
     body
 }
@@ -167,7 +178,7 @@ fn knock(set: &Settings) -> Result<bool> {
     static WAKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let limit = wait(set, "");
     if own(set) {
-        return remote(set, "hello there", limit).map(|_| true);
+        return remote(set, "hello there", &Near::default(), limit).map(|_| true);
     }
     let (at, key, model) = (place(set)?, set.text("token").to_string(), set.text("server_model").to_string());
     if !at.home {
@@ -214,7 +225,7 @@ pub fn test(set: &Settings, models: &Result<Vec<String>>) -> String {
         (_, Ok(all)) if !all.is_empty() && !all.iter().any(|m| m == set.text("server_model")) => return "Connected. Now choose a model.".into(),
         (Ok(at), _) => at,
     };
-    let up = if own(set) { remote(set, "hello there", limit) } else { chat(&at, set.text("token"), set.text("server_model"), hello(set), limit) };
+    let up = if own(set) { remote(set, "hello there", &Near::default(), limit) } else { chat(&at, set.text("token"), set.text("server_model"), hello(set), limit) };
     if let Err(e) = up {
         return trouble(&e, own(set));
     }
@@ -222,7 +233,7 @@ pub fn test(set: &Settings, models: &Result<Vec<String>>) -> String {
     let first = began.elapsed();
     let again = Instant::now();
     let text = "um so I think we should meet at three no wait at four tomorrow";
-    if let Err(e) = remote(set, text, limit) {
+    if let Err(e) = remote(set, text, &Near::default(), limit) {
         return trouble(&e, own(set));
     }
     let (took, most) = (again.elapsed(), wait(set, text));
@@ -259,14 +270,17 @@ fn trouble(e: &std::io::Error, own: bool) -> String {
 }
 
 /// Has the server tidy the transcript. Any error means: use the model on this device.
-fn remote(set: &Settings, text: &str, limit: Duration) -> Result<String> {
+fn remote(set: &Settings, text: &str, near: &Near, limit: Duration) -> Result<String> {
     let at = place(set)?;
     if !own(set) {
-        return checked(set, text, chat(&at, set.text("token"), set.text("server_model"), prompt(set, text), limit)?);
+        return checked(set, text, near, chat(&at, set.text("token"), set.text("server_model"), prompt(set, text, near), limit)?);
     }
     let mut body = json!({"text": text, "terms": words(set)});
     if !set.text("system").trim().is_empty() {
         body["system"] = set.text("system").into();
+    }
+    if *near != Near::default() {
+        body["near"] = json!({"app": near.app, "kind": near.kind, "before": near.before});
     }
     if set.num("keep") != 70 {
         body["keep"] = set.num("keep").into();
@@ -276,35 +290,55 @@ fn remote(set: &Settings, text: &str, limit: Duration) -> Result<String> {
 }
 
 /// Tidies with the model server on this device.
-pub fn local(set: &Settings, at: &Local, text: &str) -> Result<String> {
+pub fn local(set: &Settings, at: &Local, text: &str, near: &Near) -> Result<String> {
     let limit = Duration::from_secs(set.num("device_wait"));
-    checked(set, text, chat(&Place::here(at.addr), &at.key, "", prompt(set, text), limit)?)
+    let ask = if at.muesli { muesli(set, text, near) } else { prompt(set, text, near) };
+    checked(set, text, near, chat(&Place::here(at.addr), &at.key, "", ask, limit)?)
+}
+
+/// The prompt that the Muesli models were trained on: all of it in one message, without examples.
+fn muesli(set: &Settings, text: &str, near: &Near) -> Value {
+    let mine = set.text("system");
+    let rules = if mine.trim().is_empty() { told()["muesli"].as_str().unwrap_or("") } else { mine };
+    let seen = [near.before.trim(), &words(set).join(", ")].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("\n");
+    let mut at = String::new();
+    if !(near.app.is_empty() && seen.is_empty()) {
+        let seen = if seen.is_empty() { seen } else { format!("OCR screen text: {seen}\n") };
+        let inner: String = format!("App: {}\n{seen}", if near.app.is_empty() { "Unknown" } else { &near.app }).chars().take(1200).collect();
+        at = format!("<APP-CONTEXT>\n{inner}</APP-CONTEXT>\n\n");
+    }
+    json!({"max_tokens": 200 + 3 * text.split_whitespace().count(), "messages": [{"role": "user", "content": format!("{rules}\n\n{at}{text}")}]})
 }
 
 fn words(set: &Settings) -> Vec<&str> {
     set.terms.iter().map(|t| t.word.as_str()).filter(|w| w.chars().count() <= 60).take(200).collect()
 }
 
-fn rules() -> &'static Value {
+fn told() -> &'static Value {
     static ALL: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     ALL.get_or_init(|| serde_json::from_str(include_str!("../../server/prompt.json")).expect("server/prompt.json"))
 }
 
 /// The instructions, the examples and the transcript.
-fn prompt(set: &Settings, text: &str) -> Value {
-    let (p, words, mine) = (rules(), words(set), set.text("system"));
+fn prompt(set: &Settings, text: &str, near: &Near) -> Value {
+    let (p, words, mine) = (told(), words(set), set.text("system"));
     let mut system = if mine.trim().is_empty() { p["system"].as_str().unwrap_or("") } else { mine }.to_string();
     if !words.is_empty() {
         system += p["terms"].as_str().unwrap_or("");
         system += &words.join(", ");
     }
-    let wrap = |t: &str| json!({"role": "user", "content": format!("<dictation>{t}</dictation>")});
+    let user = |t: &str, app: &str, kind: &str, before: &str| {
+        let app = if app.is_empty() { String::new() } else { format!("<app>{app} ({})</app>\n", if kind.is_empty() { "other" } else { kind }) };
+        let before = if before.trim().is_empty() { String::new() } else { format!("<before>{before}</before>\n") };
+        json!({"role": "user", "content": format!("{app}{before}<dictation>{t}</dictation>")})
+    };
     let mut messages = vec![json!({"role": "system", "content": system})];
     for s in p["shots"].as_array().into_iter().flatten() {
-        messages.push(wrap(s[0].as_str().unwrap_or("")));
+        let at = |k: &str| s[2][k].as_str().unwrap_or("");
+        messages.push(user(s[0].as_str().unwrap_or(""), at("app"), at("kind"), at("before")));
         messages.push(json!({"role": "assistant", "content": s[1]}));
     }
-    messages.push(wrap(text));
+    messages.push(user(text, &near.app, &near.kind, &near.before));
     json!({"max_tokens": 200 + 3 * text.split_whitespace().count(), "messages": messages})
 }
 
@@ -357,20 +391,23 @@ fn chat(at: &Place, key: &str, model: &str, mut body: Value, limit: Duration) ->
 }
 
 /// The model's text, or the transcript itself when the model strayed from it.
-fn checked(set: &Settings, text: &str, out: String) -> Result<String> {
-    Ok(if faithful(text, &out, &words(set), rules(), set.num("keep") as usize) { out } else { text.to_string() })
+fn checked(set: &Settings, text: &str, near: &Near, out: String) -> Result<String> {
+    Ok(if faithful(text, &out, &words(set), &near.before, told(), set.num("keep") as usize) { out } else { text.to_string() })
 }
 
-/// Same rule as `faithful` in server/cleanup.py: false when the model answered, invented or dropped text.
-fn faithful(raw: &str, out: &str, terms: &[&str], prompt: &Value, keep: usize) -> bool {
+/// Same rule as `faithful` in server/cleanup.py: false when the model answered, invented or dropped text. Names may come from the text
+/// in front of the cursor, but not whole phrases.
+fn faithful(raw: &str, out: &str, terms: &[&str], before: &str, prompt: &Value, keep: usize) -> bool {
     let words = |t: &str| -> Vec<String> {
-        let t = t.to_lowercase().replace(['\'', '\u{2019}'], "");
-        t.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
+        let t = t.to_lowercase().replace(['\'', '\u{2019}', '\u{2bc}'], "");
+        t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
     };
-    let said = words(raw);
+    let (said, near, typed) = (words(raw), words(before), words(out));
+    if typed.windows(4).any(|four| near.windows(4).any(|n| n == four) && !said.windows(4).any(|s| s == four)) {
+        return false;
+    }
     let extra = words(&terms.join(" "));
-    let number = |w: &String| w.bytes().all(|b| b.is_ascii_digit()) || prompt["numbers"].as_array().is_some_and(|n| n.iter().any(|x| x == w));
-    let typed = words(out);
+    let number = |w: &String| w.chars().all(char::is_numeric) || prompt["numbers"].as_array().is_some_and(|n| n.iter().any(|x| x == w));
     let heard = format!(" {} ", said.join(" "));
     let undo = || prompt["undo"].as_array().into_iter().flatten().map(|u| format!(" {} ", u.as_str().unwrap_or("-")));
     if typed.is_empty() {
@@ -380,7 +417,7 @@ fn faithful(raw: &str, out: &str, terms: &[&str], prompt: &Value, keep: usize) -
     if typed.is_empty() || (said.len() > 30 && typed.len() * 2 < said.len() && !undo().any(|u| heard.contains(&u))) {
         return false;
     }
-    typed.iter().filter(|w| said.contains(w) || extra.contains(w)).count() * 100 >= typed.len() * keep
+    typed.iter().filter(|w| said.contains(w) || extra.contains(w) || near.contains(w)).count() * 100 >= typed.len() * keep
 }
 
 #[cfg(test)]
@@ -410,12 +447,23 @@ mod tests {
     }
 
     #[test]
-    fn the_guard_lets_the_model_drop_what_was_taken_back() {
-        let p: Value = serde_json::from_str(include_str!("../../server/prompt.json")).unwrap();
-        let ok = |raw: &str, out: &str| faithful(raw, out, &[], &p, 70);
-        let long = "word ".repeat(40);
-        assert!(ok("Tell him I quit. Never mind.", "") && !ok("Tell him I quit.", "") && !ok("Never mind the noise.", ""));
-        assert!(ok(&format!("{long} never mind all that send it"), "Send it.") && !ok(&format!("{long} send it"), "Send it."));
+    fn the_guard_judges_like_the_server() {
+        let cases: Vec<(String, String, String, bool)> = serde_json::from_str(include_str!("../../shared/guard-cases.json")).unwrap();
+        for (raw, out, before, ok) in cases {
+            assert_eq!(faithful(&raw, &out, &[], &before, told(), 70), ok, "{raw}: {out}");
+        }
+    }
+
+    #[test]
+    fn the_app_and_the_text_nearby_go_along() {
+        let near = Near { app: "Outlook".into(), kind: "email".into(), before: "From: Siobhan".into() };
+        let (a, asked) = server(vec![said("Thanks Siobhan."), reply(200, r#"{"text":"Thanks Siobhan."}"#)]);
+        assert_eq!(remote(&any(a, "m"), "thanks shivon", &near, SOON).unwrap(), "Thanks Siobhan.");
+        assert_eq!(remote(&set(&a.to_string()), "thanks shivon", &near, SOON).unwrap(), "Thanks Siobhan.");
+        let body = |r: String| serde_json::from_str::<Value>(r.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let first = body(asked.recv().unwrap());
+        assert_eq!(first["messages"].as_array().unwrap().last().unwrap()["content"], "<app>Outlook (email)</app>\n<before>From: Siobhan</before>\n<dictation>thanks shivon</dictation>");
+        assert_eq!(body(asked.recv().unwrap())["near"]["before"], "From: Siobhan");
     }
 
     /// Answers one request after the other, each with the next reply, and hands on what it was asked.
@@ -462,33 +510,34 @@ mod tests {
         Settings::new(&json!({"gateway": gateway.to_string(), "token": "", "server_model": model}))
     }
 
+    const NONE: Near = Near { app: String::new(), kind: String::new(), before: String::new() };
     const SOON: Duration = Duration::from_secs(5);
 
     #[test]
     fn reads_the_tidy_text() {
         let a = serve("HTTP/1.1 200 OK\r\nContent-Length: 17\r\n\r\n{\"text\":\"Hi \u{e9}.\"}");
-        assert_eq!(remote(&set(&format!("http://{a}/")), "hi", SOON).unwrap(), "Hi \u{e9}.");
+        assert_eq!(remote(&set(&format!("http://{a}/")), "hi", &NONE, SOON).unwrap(), "Hi \u{e9}.");
     }
 
     #[test]
     fn every_failure_is_an_error_with_plain_words() {
         let none = Ok(vec![]);
         for (reply, says) in [("HTTP/1.1 503 No\r\n\r\n{\"text\":\"x\"}", "busy"), ("HTTP/1.1 401 No\r\n\r\n{}", "password"), ("HTTP/1.1 200 OK\r\n\r\n{}", "Something else"), ("", "Something else")] {
-            assert!(remote(&set(&serve(reply).to_string()), "hi", SOON).is_err());
+            assert!(remote(&set(&serve(reply).to_string()), "hi", &NONE, SOON).is_err());
             assert!(test(&set(&serve(reply).to_string()), &none).contains(says), "{says}");
         }
         assert!(test(&set("127.0.0.1:9"), &none).contains("No answer") && test(&set(""), &none).contains("first") && test(&set("::what::"), &none).contains("does not work"));
         assert!(test(&set("http://8.8.8.8"), &none).contains("https"));
         let split = Settings::new(&json!({"gateway": "127.0.0.1:9", "token": "t\r\nX: y"}));
-        assert_eq!(remote(&split, "hi", SOON).unwrap_err().to_string(), "key");
+        assert_eq!(remote(&split, "hi", &NONE, SOON).unwrap_err().to_string(), "key");
     }
 
     #[test]
     fn other_servers_get_the_same_prompt() {
         let (a, asked) = server(vec![said("What's the capital of Peru?"), said("Lima, which lies on the coast.")]);
         let raw = "um whats the capital of peru";
-        assert_eq!(remote(&any(a, "qwen/qwen3-8b"), raw, SOON).unwrap(), "What's the capital of Peru?");
-        assert_eq!(remote(&any(a, "qwen/qwen3-8b"), raw, SOON).unwrap(), raw);
+        assert_eq!(remote(&any(a, "qwen/qwen3-8b"), raw, &NONE, SOON).unwrap(), "What's the capital of Peru?");
+        assert_eq!(remote(&any(a, "qwen/qwen3-8b"), raw, &NONE, SOON).unwrap(), raw);
         let first = asked.recv().unwrap();
         assert!(first.starts_with("POST /v1/chat/completions HTTP/1.1\r\n") && !first.contains("Authorization"));
         let body: Value = serde_json::from_str(first.split_once("\r\n\r\n").unwrap().1).unwrap();
@@ -501,18 +550,18 @@ mod tests {
         let no = || reply(400, r#"{"error":{"message":"Unrecognized request argument"}}"#);
         let (a, asked) = server(vec![no(), no(), said("Hi."), said("Hi."), no(), no()]);
         let me = any(a, "m");
-        assert_eq!(remote(&me, "hi", SOON).unwrap(), "Hi.");
-        assert_eq!(remote(&me, "hi", SOON).unwrap(), "Hi.");
+        assert_eq!(remote(&me, "hi", &NONE, SOON).unwrap(), "Hi.");
+        assert_eq!(remote(&me, "hi", &NONE, SOON).unwrap(), "Hi.");
         let has: Vec<Vec<bool>> = asked.iter().take(4).map(|r| ["reasoning_effort", "chat_template_kwargs", "temperature"].iter().map(|e| r.contains(e)).collect()).collect();
         assert_eq!(has, [[true, true, true], [false, true, true], [false, false, true], [false, false, true]]);
-        let wrong = remote(&me, "hi", SOON).unwrap_err();
+        let wrong = remote(&me, "hi", &NONE, SOON).unwrap_err();
         assert_eq!(trouble(&wrong, false), "The server refused (status 400): Unrecognized request argument");
     }
 
     #[test]
     fn thoughts_are_not_text() {
         for (wrote, left) in [("<think>\nHe says hi.\n</think>\n\nHi.", Some("Hi.")), ("He says hi.</think>Hi.", Some("Hi.")), ("<think>He says", None)] {
-            assert_eq!(remote(&any(serve(&said(wrote)), ""), "hi", SOON).ok().as_deref(), left);
+            assert_eq!(remote(&any(serve(&said(wrote)), ""), "hi", &NONE, SOON).ok().as_deref(), left);
         }
     }
 
@@ -548,7 +597,7 @@ mod tests {
             let _ = s.read(&mut b);
             let _ = tell.send(s.write_all(said("Hello there.").as_bytes()).is_ok()); // the app has not hung up
         });
-        assert!(!scout(&me, None) && !scout(&me, None));
+        assert!(!scout(&me, None, &NONE) && !scout(&me, None, &NONE));
         assert!(told.recv().unwrap() && told.recv().unwrap());
     }
 
@@ -558,13 +607,24 @@ mod tests {
         let answer = "HTTP/1.1 200 OK\r\n\r\n{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"Lima, which lies on the coast.\"}}]}";
         let cut = "HTTP/1.1 200 OK\r\n\r\n{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"What's the\"}}]}";
         let said = "um whats the capital of peru";
-        assert_eq!(local(&set(""), &here(good), said).unwrap(), "What's the capital of Peru?");
-        assert_eq!(local(&set(""), &here(answer), said).unwrap(), said);
-        assert!(local(&set(""), &here(cut), said).is_err());
+        assert_eq!(local(&set(""), &here(good), said, &NONE).unwrap(), "What's the capital of Peru?");
+        assert_eq!(local(&set(""), &here(answer), said, &NONE).unwrap(), said);
+        assert!(local(&set(""), &here(cut), said, &NONE).is_err());
     }
 
     fn here(reply: &'static str) -> Local {
-        Local { addr: serve(reply), key: "k".into() }
+        Local { addr: serve(reply), key: "k".into(), muesli: false }
+    }
+
+    #[test]
+    fn muesli_gets_the_prompt_it_was_trained_on() {
+        let said = |near: &Near, terms: Value| muesli(&Settings::new(&json!({"terms": terms})), "um hi", near)["messages"][0]["content"].as_str().unwrap().split_once("phrasing.").unwrap().1.to_string();
+        assert_eq!(said(&NONE, json!([])), "\n\num hi");
+        let near = Near { app: "Slack".into(), kind: "chat".into(), before: "Ask Siobhan. ".into() };
+        assert_eq!(said(&near, json!([{"word": "Fernsay"}])), "\n\n<APP-CONTEXT>\nApp: Slack\nOCR screen text: Ask Siobhan.\nFernsay\n</APP-CONTEXT>\n\num hi");
+        assert_eq!(said(&NONE, json!([{"word": "Fernsay"}])), "\n\n<APP-CONTEXT>\nApp: Unknown\nOCR screen text: Fernsay\n</APP-CONTEXT>\n\num hi");
+        let long = said(&Near { before: "é".repeat(3000), ..near }, json!([]));
+        assert_eq!(long.split_once("CONTEXT>\n").unwrap().1.split_once("</APP").unwrap().0.chars().count(), 1200);
     }
 
     #[test]
@@ -573,13 +633,13 @@ mod tests {
         let pc = "HTTP/1.1 200 OK\r\n\r\n{\"text\":\"Hi.\"}";
         let mine = "HTTP/1.1 200 OK\r\n\r\n{\"choices\":[{\"message\":{\"content\":\"Hi!\"}}]}";
         let down = "HTTP/1.1 503 No\r\n\r\n{}";
-        assert_eq!(tidy(&at(pc), None, "hi", true), ("Hi.".into(), "server"));
-        assert_eq!(tidy(&at(down), Some(&here(mine)), "hi", true), ("Hi!".into(), "this device"));
-        assert_eq!(tidy(&at(down), Some(&here(down)), "hi", true), ("hi".into(), "as spoken"));
-        assert_eq!(tidy(&at(pc), None, "hi", false), ("hi".into(), "as spoken"));
-        assert!(scout(&at(pc), None) && !scout(&at(down), Some(&here(mine))));
+        assert_eq!(tidy(&at(pc), None, "hi", &NONE, true), ("Hi.".into(), "server"));
+        assert_eq!(tidy(&at(down), Some(&here(mine)), "hi", &NONE, true), ("Hi!".into(), "this device"));
+        assert_eq!(tidy(&at(down), Some(&here(down)), "hi", &NONE, true), ("hi".into(), "as spoken"));
+        assert_eq!(tidy(&at(pc), None, "hi", &NONE, false), ("hi".into(), "as spoken"));
+        assert!(scout(&at(pc), None, &NONE) && !scout(&at(down), Some(&here(mine)), &NONE));
         let alone = Settings::new(&json!({"gateway": serve(pc).to_string(), "source": "device", "api": "fernsay"}));
-        assert!(!scout(&alone, None) && !scout(&Settings::new(&json!({})), None));
-        assert_eq!(tidy(&set(""), None, "hi", true), ("hi".into(), "as spoken"));
+        assert!(!scout(&alone, None, &NONE) && !scout(&Settings::new(&json!({})), None, &NONE));
+        assert_eq!(tidy(&set(""), None, "hi", &NONE, true), ("hi".into(), "as spoken"));
     }
 }

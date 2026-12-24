@@ -1,5 +1,5 @@
 //! The Windows app: the talk key hook, the steps of a dictation, and putting text where the cursor is.
-use crate::{ahead, audio::{self, Live, Recorder, RATE}, backup, cleanup, fetch, focus::{self, Eyes, Field}, keys::{Action, Keys}, knobs, page, panel, pill::{self, Hit, Phase}, speech::Speech, store};
+use crate::{ahead, audio::{self, Live, Recorder, RATE}, backup, cleanup, fetch, focus::{self, Eyes, Field}, keys::{Action, Keys}, knobs, page, panel, pill::{self, Hit, Phase}, rules::{self, Near}, speech::Speech, store};
 use serde_json::json;
 use std::{cell::RefCell, collections::HashSet, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{atomic::Ordering, mpsc::{channel, Sender}, Arc, OnceLock}, thread::JoinHandle, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use windows_sys::Win32::{
@@ -27,22 +27,32 @@ const RESTORE: usize = 3;
 const LOOK: usize = 4;
 
 enum Outcome {
-    Text(String, Field),
+    /// The text, whether a field is selected, and what goes between it and the text in front of the cursor, when that is known.
+    Text(String, Field, Option<&'static str>),
     Nothing,
     TakenBack,
     NoMicrophone,
     NoModel,
 }
 
-/// True when the server cleans up this dictation. Empty until it is known.
-type Scout = Arc<OnceLock<bool>>;
+/// What is found out while you start to talk.
+struct Found {
+    /// Whether the server cleans up this dictation.
+    server: bool,
+    window: isize,
+    near: Near,
+    lead: Option<&'static str>,
+}
+
+/// Empty until it is known.
+type Scout = Arc<OnceLock<Found>>;
 
 enum Job {
     /// Load the speech model that the settings name.
     Ready,
     /// Work while the recording goes on.
     Follow(Arc<Live>, Scout),
-    Write { rec: Recorder, scout: JoinHandle<bool>, into: isize, since: Instant },
+    Write { rec: Recorder, scout: JoinHandle<()>, found: Scout, into: isize, since: Instant },
 }
 
 pub struct App {
@@ -51,10 +61,12 @@ pub struct App {
     recorder: Option<Recorder>,
     jobs: Sender<Job>,
     set: Arc<store::Settings>,
-    scout: Option<JoinHandle<bool>>,
+    scout: Option<(JoinHandle<()>, Scout)>,
     eyes: Arc<Eyes>,
     /// The window that got the last text, until another key is pressed.
     last: HWND,
+    /// The last chat message, when the rules left out its period.
+    open: String,
     target: HWND,
     pill: HWND,
     /// Text on the card, or waiting for a click into a field.
@@ -146,7 +158,7 @@ pub fn run(show: bool) {
         let _ = jobs.send(Job::Ready);
         let watch = focus::watch(move |word| post(back, LEARNED, Box::new(word)));
         let talk = Keys::new(set.num("hold"), set.num("double"));
-        APP.with(|a| *a.borrow_mut() = Some(App { dir: dir.clone(), talk, recorder: None, jobs, set, scout: None, eyes, last: null_mut(), target: null_mut(), pill, held: String::new(), waiting: false, writing: 0, saved_clipboard: None, catching: None, caught: None, watch, offer: String::new(), offered: HashSet::new() }));
+        APP.with(|a| *a.borrow_mut() = Some(App { dir: dir.clone(), talk, recorder: None, jobs, set, scout: None, eyes, last: null_mut(), open: String::new(), target: null_mut(), pill, held: String::new(), waiting: false, writing: 0, saved_clipboard: None, catching: None, caught: None, watch, offer: String::new(), offered: HashSet::new() }));
         if SetWindowsHookExW(WH_KEYBOARD_LL, Some(key), instance, 0).is_null() {
             fail("Fernsay can't listen for its talk key.");
         }
@@ -206,8 +218,9 @@ impl Worker {
         match job {
             Job::Ready => {}
             Job::Follow(live, scout) => self.follow(&live, &scout),
-            Job::Write { rec, scout, into, since } => {
-                let out = self.write_down(rec, scout, into, since);
+            Job::Write { rec, scout, found, into, since } => {
+                let _ = scout.join();
+                let out = self.write_down(rec, found.get(), into, since);
                 unsafe { PostMessageW(self.back as HWND, DONE, 0, Box::into_raw(Box::new(out)) as LPARAM) };
             }
         }
@@ -218,8 +231,8 @@ impl Worker {
     }
 
     /// Starts the cleanup of what was heard. A correction is cleaned together with what it corrects.
-    fn add(&mut self, mut raw: String, server: bool) {
-        let mut heard = cleanup::fix_terms(&raw, &self.set.terms);
+    fn add(&mut self, mut raw: String, near: &Near, server: bool) {
+        let mut heard = cleanup::prepare(&raw, &self.set, near);
         if ahead::corrects(&heard) {
             let every = heard.to_lowercase().starts_with("scratch all");
             while let Some(before) = self.parts.pop() {
@@ -230,13 +243,13 @@ impl Worker {
                 }
             }
         }
-        let (dir, set, text) = (self.dir.clone(), self.set.clone(), cleanup::take_back(&heard));
-        let clean = std::thread::spawn(move || cleanup::tidy(&set, backup::ready(&dir, &set).as_ref(), &text, server).0);
+        let (dir, set, near, text) = (self.dir.clone(), self.set.clone(), near.clone(), cleanup::take_back(&heard));
+        let clean = std::thread::spawn(move || cleanup::tidy(&set, backup::ready(&dir, &set).as_ref(), &text, &near, server).0);
         self.parts.push(Part { raw, heard, clean });
     }
 
     /// Recording to finished text, which also goes into the history.
-    fn write_down(&mut self, rec: Recorder, scout: JoinHandle<bool>, into: isize, since: Instant) -> Outcome {
+    fn write_down(&mut self, rec: Recorder, found: Option<&Found>, into: isize, since: Instant) -> Outcome {
         let Some(audio) = rec.finish() else { return Outcome::NoMicrophone };
         if self.speech.is_none() {
             return Outcome::NoModel;
@@ -245,11 +258,14 @@ impl Worker {
         if audio.len() < RATE as usize / 5 || loudest < self.set.num("quiet") as f32 / 1000.0 {
             return Outcome::Nothing;
         }
+        // What was in front of the cursor says nothing about another window.
+        let same = found.filter(|f| f.window == into);
+        let near = same.map(|f| f.near.clone()).unwrap_or_default();
         let rest = audio.get(self.done..).filter(|r| r.len() >= RATE as usize / 5);
         if let Some(raw) = rest.and_then(|r| self.hear(r)) {
             // Parts that are done were cleaned here, because the server did not answer.
-            let server = scout.join().unwrap_or(false) && self.parts.is_empty();
-            self.add(raw, server);
+            let server = found.is_some_and(|f| f.server) && self.parts.is_empty();
+            self.add(raw, &near, server);
         }
         if self.parts.is_empty() {
             return Outcome::Nothing;
@@ -259,6 +275,9 @@ impl Worker {
             text = ahead::join(&text, &p.clean.join().unwrap_or(p.heard));
             raw = ahead::join(&raw, &p.raw);
         }
+        if self.set.text("source") != "off" {
+            text = rules::fit(&text, &near);
+        }
         let (app, exe) = unsafe { program(into as HWND) };
         let secs = (audio.len() as f32 / RATE as f32 * 10.0).round() / 10.0;
         let ms = since.elapsed().as_millis() as u64;
@@ -267,7 +286,7 @@ impl Worker {
         if text.is_empty() {
             return Outcome::TakenBack; // the words stay in the history
         }
-        Outcome::Text(text, self.eyes.look())
+        Outcome::Text(text, self.eyes.look(), same.and_then(|f| f.lead))
     }
 
     /// While you talk: shows the words, and when this device does the cleanup, gets finished sentences out of the way.
@@ -283,7 +302,7 @@ impl Worker {
                 let all = live.audio.lock().unwrap();
                 if all.len() >= seen + RATE as usize / 2 {
                     seen = all.len();
-                    let cut = if early && scout.get() == Some(&false) { ahead::pause(&all[self.done..]).map(|n| self.done + n) } else { None };
+                    let cut = if early && scout.get().is_some_and(|f| !f.server) { ahead::pause(&all[self.done..]).map(|n| self.done + n) } else { None };
                     if let Some(cut) = cut.filter(|c| *c > tried) {
                         tried = cut;
                         part = Some(all[self.done..cut].to_vec());
@@ -294,7 +313,8 @@ impl Worker {
             }
             if let Some(raw) = part.and_then(|a| self.hear(&a)) {
                 if ahead::whole(&raw) {
-                    self.add(raw, false);
+                    let near = scout.get().map(|f| f.near.clone()).unwrap_or_default();
+                    self.add(raw, &near, false);
                     self.done = tried;
                 }
             } else if let Some(t) = recent.and_then(|a| self.hear(&a)) {
@@ -304,6 +324,29 @@ impl Worker {
             }
         }
     }
+}
+
+/// The app of this window, the text in front of its cursor, and what goes between that and the next words. `open` is the last text
+/// when it went out without its period.
+unsafe fn nearby(eyes: &Eyes, window: HWND, open: &str) -> (Near, Option<&'static str>) {
+    let (name, exe) = program(window);
+    let mut title = [0u16; 512];
+    let n = GetWindowTextW(window, title.as_mut_ptr(), 512).max(0) as usize;
+    let title = String::from_utf16_lossy(&title[..n]).replace(['|', '\u{2013}', '\u{2014}'], " - ");
+    let site = ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen"].contains(&exe.to_lowercase().as_str());
+    let parts: Vec<&str> = if site { title.split(" - ").collect() } else { vec![] };
+    let (app, kind) = rules::known(&exe, &[]).or_else(|| rules::known(&name, &parts)).unwrap_or((name, String::new()));
+    let Some(mut before) = eyes.before(rules::MOST) else { return (Near { app, kind, before: String::new() }, None) };
+    let left = before.trim_end();
+    let lead = if !open.is_empty() && left.ends_with(open) {
+        before = format!("{left}. ");
+        ". "
+    } else if before.ends_with(|c: char| c.is_alphanumeric() || ".,;:!?)\u{201d}%".contains(c)) {
+        " "
+    } else {
+        ""
+    };
+    (Near { app, kind, before }, Some(lead))
 }
 
 /// The name and file of the program a window belongs to.
@@ -390,12 +433,13 @@ unsafe fn apply(act: Action) {
                 let known = Scout::default();
                 let _ = a.jobs.send(Job::Follow(rec.live.clone(), known.clone()));
                 a.recorder = Some(rec);
-                let (dir, set) = (a.dir.clone(), a.set.clone());
-                a.scout = Some(std::thread::spawn(move || {
-                    let server = cleanup::scout(&set, backup::ready(&dir, &set).as_ref());
-                    let _ = known.set(server);
-                    server
-                }));
+                let (dir, set, eyes, open, window) = (a.dir.clone(), a.set.clone(), a.eyes.clone(), a.open.clone(), GetForegroundWindow() as isize);
+                let found = known.clone();
+                a.scout = Some((std::thread::spawn(move || {
+                    let (near, lead) = if set.on("nearby") { nearby(&eyes, window as HWND, &open) } else { Default::default() };
+                    let server = cleanup::scout(&set, backup::ready(&dir, &set).as_ref(), &near);
+                    let _ = found.set(Found { server, window, near, lead });
+                }), known));
                 // Browsers only start to say what is selected once they have been asked.
                 a.eyes.ask(|_| ());
                 a.waiting = false;
@@ -412,10 +456,10 @@ unsafe fn apply(act: Action) {
             pill::show(Phase::Writing);
             with(|a| {
                 a.target = GetForegroundWindow();
-                if let (Some(rec), Some(scout)) = (a.recorder.take(), a.scout.take()) {
+                if let (Some(rec), Some((scout, found))) = (a.recorder.take(), a.scout.take()) {
                     rec.stop();
                     a.writing += 1;
-                    let _ = a.jobs.send(Job::Write { rec, scout, into: a.target as isize, since: Instant::now() });
+                    let _ = a.jobs.send(Job::Write { rec, scout, found, into: a.target as isize, since: Instant::now() });
                 }
             });
             if let Some(volume) = tone {
@@ -535,13 +579,13 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                     a.last = null_mut(); // the click moved the cursor
                     a.held.clone()
                 });
-                insert(text, Field::Yes);
+                insert(text, Field::Yes, None);
             }
         }
         DONE => {
             with(|a| a.writing -= 1);
             match *Box::from_raw(l as *mut Outcome) {
-                Outcome::Text(t, field) => insert(t, field),
+                Outcome::Text(t, field, lead) => insert(t, field, lead),
                 _ if busy() => {}
                 Outcome::Nothing => pill::notice("Didn't hear anything."),
                 Outcome::TakenBack => pill::notice("Taken back. Nothing to write."),
@@ -599,7 +643,7 @@ fn taskbar_created() -> u32 {
     *ID.get_or_init(|| unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) })
 }
 
-unsafe fn insert(text: String, field: Field) {
+unsafe fn insert(text: String, field: Field, lead: Option<&str>) {
     let (target, pill) = with(|a| (a.target, a.pill));
     if target.is_null() || GetForegroundWindow() != target {
         return card(text, "The window changed while Fernsay was writing.");
@@ -609,8 +653,8 @@ unsafe fn insert(text: String, field: Field) {
     }
     // Two dictations in a row into one window need a space between them.
     // shortcut: a mouse click that moves the cursor in between goes unnoticed and leaves one extra space
-    let joined = with(|a| std::mem::replace(&mut a.last, target) == target && a.set.on("space"));
-    let typed = if joined { format!(" {text}") } else { text.clone() };
+    let (again, space) = with(|a| (std::mem::replace(&mut a.last, target) == target, a.set.on("space")));
+    let typed = format!("{}{text}", if space { lead.unwrap_or(if again { " " } else { "" }) } else { "" });
     let sent = if typed.contains('\n') {
         // Typed line breaks would press Enter, which sends the message in many chat apps.
         let old = get_clipboard(pill);
@@ -628,6 +672,7 @@ unsafe fn insert(text: String, field: Field) {
     };
     if sent {
         with(|a| {
+            a.open = if text.ends_with(char::is_alphanumeric) { text.clone() } else { String::new() };
             if a.set.on("learn") {
                 let _ = a.watch.send((text.clone(), a.set.terms.iter().map(|t| t.word.clone()).collect()));
             }
