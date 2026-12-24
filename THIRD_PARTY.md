@@ -28,6 +28,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Website
+
+The font of the website is Commissioner by the Commissioner Project Authors, https://github.com/kosbarts/Commissioner, under the SIL Open Font License 1.1 (text in `site/OFL.txt`). Changed: only the letters the page needs.
+
 ## Models
 
 Fernsay downloads these when you ask for them. They are not part of the app.

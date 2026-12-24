@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernsay: private dictation for Windows and Android</title>
+<meta name="description" content="Free dictation that runs on your own device. It leaves out the ums and follows you when you change your mind mid-sentence.">
+<meta property="og:title" content="Fernsay">
+<meta property="og:description" content="You talk. Fernsay types what you meant. Free dictation for Windows and Android that runs on your own device.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tvhacks.github.io/fernsay/">
+<meta property="og:image" content="https://tvhacks.github.io/fernsay/store/feature.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://tvhacks.github.io/fernsay/">
+<link rel="icon" href="shared/icon.svg" type="image/svg+xml">
+<link rel="preload" href="site/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Commissioner; src: url(site/commissioner.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --paper: #fff; --ink: #000; --quiet: #56605a; --line: #d5ddd7; --tint: #eef3ef;
+  --leaf: #1f5d43; --stem: #5f9b4a; --dry: #8f6238;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #000; --ink: #fff; --quiet: #a7b2ab; --line: #2c352f; --tint: #131a16; --leaf: #7db894; --stem: #4c8463; --dry: #b98a5e; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 Commissioner, system-ui, sans-serif; }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2.5rem); }
+h1, h2, h3 { font-variation-settings: "FLAR" 100, "VOLM" 60; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.5rem, 6.1vw, 4.4rem); line-height: 1.04; font-weight: 700; letter-spacing: -.025em; }
+h2 { font-size: clamp(1.9rem, 4.2vw, 3rem); line-height: 1.1; font-weight: 700; letter-spacing: -.018em; }
+h3 { font-size: 1.4rem; line-height: 1.25; font-weight: 650; }
+p { margin: 0; max-width: 36em; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: .07em; }
+a:hover { text-decoration-thickness: .14em; }
+:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
+img { display: block; width: 100%; height: auto; }
+.quiet { color: var(--quiet); }
+
+.top { display: flex; align-items: center; gap: .4rem 1.5rem; flex-wrap: wrap; padding-block: 1.1rem; }
+.top .name { display: flex; align-items: center; gap: .6rem; margin-right: auto; font-weight: 700; font-size: 1.25rem; text-decoration: none; }
+.top .name img { width: 2.1rem; }
+.top nav { display: flex; gap: 1.5rem; }
+.top a { padding-block: .35rem; }
+@media (max-width: 26rem) { .top a:last-child { display: none; } }
+
+.hero { padding-top: clamp(2rem, 6vw, 4.5rem); }
+.hero > p { margin-top: 1.4rem; font-size: clamp(1.15rem, 1.9vw, 1.4rem); line-height: 1.45; max-width: 31em; }
+.get { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.8rem; }
+.button { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 600; text-decoration: none; padding: .8rem 1.35rem; border-radius: .55rem; }
+.button:hover { background: var(--leaf); }
+
+.show { margin: clamp(2.5rem, 6vw, 4.5rem) 0 0; }
+.pick { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.2rem; }
+.pick button { font: inherit; font-size: 1rem; color: inherit; background: none; border: 1.5px solid var(--quiet); border-radius: 2rem; padding: .5rem 1rem; cursor: pointer; }
+.pick button:hover { border-color: var(--ink); }
+.pick [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.show dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; }
+.show dt { color: var(--quiet); }
+.show dd { margin: 0; }
+.live .typed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.show .note { margin-top: 1rem; font-size: 1rem; }
+
+/* A spoken sentence as a fern: every word is a piece of stem with leaflets, as high as sound bars. */
+.frond { display: flex; flex-wrap: wrap; row-gap: 1.1rem; margin-top: 1.4rem; font-size: clamp(1.3rem, 2.75vw, 2.15rem); line-height: 1.25; font-weight: 500; }
+.word { position: relative; padding: 3.55em .3em 0 0; animation: say .3s both; animation-delay: calc(var(--at) * 1ms); }
+.word svg { position: absolute; top: 0; left: 0; overflow: visible; }
+.word line { stroke: var(--leaf); stroke-linecap: round; stroke-width: clamp(5px, .62vw, 7px); transition: stroke .5s; }
+.word .stem { stroke: var(--stem); stroke-width: clamp(4px, .5vw, 6px); }
+.word g { transform-origin: 0 50%; animation: grow .45s cubic-bezier(.2, 1.5, .4, 1) both; animation-delay: calc(var(--at) * 1ms); }
+.word g line { transform-box: fill-box; transform-origin: center; }
+.word span { transition: color .5s; }
+.wait * { animation-play-state: paused !important; }
+.dry line:not(.stem) { stroke: var(--dry); }
+.dry span { color: var(--dry); text-decoration: line-through; text-decoration-thickness: .06em; }
+@keyframes say { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleY(0); } }
+
+section { margin-top: clamp(4.5rem, 11vw, 8.5rem); }
+section > h2 + p { margin-top: 1rem; }
+
+.how { display: grid; gap: 3.5rem; margin-top: 2.5rem; }
+.how p { margin-top: .5rem; }
+.steps { list-style: none; margin: 1.4rem 0 0; padding: 0; display: grid; gap: 1.5rem; }
+.steps img { border: 1px solid var(--line); border-radius: .8rem; margin-bottom: .7rem; }
+@media (min-width: 44rem) {
+  .steps.three { grid-template-columns: repeat(3, 1fr); }
+  .steps.two { grid-template-columns: repeat(2, 1fr); }
+}
+
+.pairs { width: 100%; border-collapse: collapse; margin-top: 2rem; font-size: clamp(1.05rem, 1.7vw, 1.3rem); line-height: 1.45; }
+.pairs th { text-align: left; font-weight: 400; font-size: 1rem; color: var(--quiet); padding: 0 0 .5rem; }
+.pairs td { width: 50%; vertical-align: top; padding: 1rem 0; border-top: 1px solid var(--line); }
+.pairs :is(td, th):first-child { padding-right: clamp(1rem, 4vw, 3rem); }
+.pairs td:first-child { color: var(--quiet); }
+.pairs td:last-child { font-weight: 550; }
+
+.where { margin: 2rem 0 0; }
+.where > div { padding: 1.1rem 0; border-top: 1px solid var(--line); }
+.where dt { font-weight: 650; }
+.where dd { margin: .25rem 0 0; max-width: 38em; }
+@media (min-width: 52rem) { .where > div { display: grid; grid-template-columns: 17rem 1fr; } .where dd { margin: 0; } }
+
+.server { background: var(--tint); border-radius: 1.2rem; padding: clamp(1.4rem, 4vw, 3rem); margin-top: 2.5rem; }
+.server p { margin-top: .7rem; }
+
+.good p + p { margin-top: 1rem; }
+
+.files { display: grid; gap: 3rem; margin-top: 2.2rem; }
+@media (min-width: 52rem) { .files { grid-template-columns: 1fr 1fr; gap: 4rem; } }
+.files .get { margin-top: 1rem; }
+.files small { display: block; font-weight: 400; font-size: .95rem; }
+.files ol { margin: 1.3rem 0 0; padding-left: 1.3rem; }
+.files li + li { margin-top: .5rem; }
+.files + p { margin-top: 2.5rem; }
+
+footer.wrap { margin-top: clamp(4.5rem, 11vw, 8rem); border-top: 1px solid var(--line); padding-block: 2rem 3rem; font-size: 1rem; }
+footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-bottom: 1rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .word, .word g { animation: none; }
+}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="name" href="./"><img src="shared/icon.svg" alt="" width="34" height="34">Fernsay</a>
+  <nav aria-label="Main">
+    <a href="#download">Download</a>
+    <a href="PRIVACY.html">Privacy</a>
+    <a href="https://github.com/TVHACKS/fernsay">Source code</a>
+  </nav>
+</header>
+
+<main class="wrap">
+<div class="hero">
+  <h1>You talk.<br>Fernsay types what you meant.</h1>
+  <p>Free dictation for Windows and Android. It runs on your own device, leaves out the ums, and follows you when you change your mind <span style="white-space:nowrap">mid-sentence.</span></p>
+  <div class="get">
+    <a class="button" href="#windows">Get it for Windows</a>
+    <a class="button" href="#android">Get it for Android</a>
+  </div>
+
+  <figure class="show" id="show">
+    <div class="pick" hidden></div>
+    <dl aria-live="polite" aria-atomic="true">
+      <dt>You say</dt><dd class="said">So, um, can you book the table for Friday, no wait, Saturday?</dd>
+      <dt class="typed">Fernsay types</dt><dd class="typed" id="typed">So, can you book the table for Saturday?</dd>
+    </dl>
+    <div class="frond" aria-hidden="true"></div>
+    <figcaption class="quiet note">Each result on this page is what the app's cleanup made of the sentence. The sentences were typed in, not spoken.</figcaption>
+  </figure>
+</div>
+
+<section>
+  <h2>Works in the app you're already in</h2>
+  <div class="how">
+    <div>
+      <h3>On Windows, hold Caps Lock</h3>
+      <p>Double-tap it to talk hands-free, and press Esc to cancel. Shift and Caps Lock together still work as Caps Lock, and you can choose another key.</p>
+      <ol class="steps two">
+        <li><img src="site/pc-talk.webp" width="960" height="884" loading="lazy" alt="A Windows document. A small black pill at the bottom of the screen shows that Fernsay is listening.">Hold the key and say it.</li>
+        <li><img src="site/pc-text.webp" width="960" height="884" loading="lazy" alt="The same document. Below the first lines it now says: We need three things: 1. A venue, 2. The guest list, 3. A photographer.">Let go, and the text is at your cursor.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>On Android, tap the button</h3>
+      <p>It shows up with your keyboard and goes away with it. You never see it on password fields.</p>
+      <ol class="steps three">
+        <li><img src="site/phone-tap.webp" width="720" height="640" loading="lazy" alt="A text message asks: Are you still coming tonight? What time should I pick you up? A round black button floats above the keyboard.">Tap the button.</li>
+        <li><img src="site/phone-talk.webp" width="720" height="640" loading="lazy" alt="The button has opened into a pill with a cross and a check mark while Fernsay listens.">Talk, then tap the check mark.</li>
+        <li><img src="site/phone-text.webp" width="720" height="640" loading="lazy" alt="The message field now says: Yes! Could you be here around 6:30?">Read it over and send it.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Talk the way you talk</h2>
+  <p>You can repeat yourself, correct yourself or count things off. Fernsay fixes most slips and keeps the rest as you said it. Corrections work best in the same sentence, or after "scratch that".</p>
+  <table class="pairs">
+    <thead><tr><th scope="col">You say</th><th scope="col">Fernsay types</th></tr></thead>
+    <tbody>
+      <tr><td>Can you can you send me the the address of the new office?</td><td>Can you send me the address of the new office?</td></tr>
+      <tr><td>Let's meet at three, actually four.</td><td>Let's meet at four.</td></tr>
+      <tr><td>The hotel was great. The breakfast was terrible. Scratch that. The breakfast could have been better.</td><td>The hotel was great. The breakfast could have been better.</td></tr>
+      <tr><td>Three things for today. One, call the plumber. Two, pay the water bill. Three, water the plants.</td><td>Three things for today:<br>1. Call the plumber<br>2. Pay the water bill<br>3. Water the plants</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Where your words go</h2>
+  <p>There is no account, no advertising and no analytics. The people who make Fernsay receive nothing you say or write.</p>
+  <dl class="where">
+    <div><dt>Your voice</dt><dd>Your device turns it into text. The recording is never saved and never leaves the device.</dd></div>
+    <div><dt>The text</dt><dd>A second model on your device cleans it up. Only if you enter the address of a server does the text go there, together with your dictionary, the app's name and the words near the cursor.</dd></div>
+    <div><dt>Words near the cursor</dt><dd>Fernsay reads the app's name and up to 300 characters in front of the cursor, so it can spell a name the way it's already written there. In a browser on Windows it also looks at the window's title to see which site is open. It doesn't save the words it reads, and you can turn this off. On Android it then still reads the one character before the cursor, to get the space right.</dd></div>
+    <div><dt>The history</dt><dd>It stays on your device and holds the text and the name of the app you used, never sound. It goes back 7 days, or as long as you choose. You can also keep nothing.</dd></div>
+    <div><dt>Downloads</dt><dd>The app gets its models from Hugging Face and GitHub when you press Download. After that it works without the internet.</dd></div>
+    <div><dt>This page</dt><dd>It sets no cookies and loads nothing from other companies. GitHub hosts it and sees your internet address, as any website does.</dd></div>
+  </dl>
+  <p style="margin-top:1.5rem"><a href="PRIVACY.html">Read the full privacy policy</a></p>
+
+  <div class="server">
+    <h3>Do you run your own models?</h3>
+    <p>Enter the address of your server and Fernsay uses it for the cleanup. It works with llama.cpp, and Ollama, LM Studio and vLLM follow the same standard. If the server doesn't answer in time, your device does the cleanup, or you get the text as spoken.</p>
+    <p>In our 115 test sentences, a model with 30 billion parameters on a PC got 114 right. The small one on the device got 98.</p>
+    <p><a href="https://github.com/TVHACKS/fernsay#use-your-own-server">How to connect a server</a></p>
+  </div>
+</section>
+
+<section class="good">
+  <h2>How good it is</h2>
+  <p>We ran Fernsay on 151 public recordings of people dictating. In 66 percent of them a judge model found nothing left to fix. Without the cleanup it was 50 percent. Most of what remains are misheard words, often names, and you can add those to the dictionary.</p>
+  <p>After 12 seconds of talking, the text was there in 1.1 seconds on a Snapdragon laptop and in 1.5 seconds on a Galaxy S24 Ultra.</p>
+  <p>Fernsay hears 25 European languages. The cleanup on the device was made for English and makes more mistakes in the others.</p>
+  <p><a href="https://github.com/TVHACKS/fernsay#how-good-and-how-fast">All test results and known limits</a></p>
+</section>
+
+<section id="download">
+  <h2>Download Fernsay 0.7.4</h2>
+  <p>It's free, and the source code is open. The first start offers to download the speech model (671&nbsp;MB) and the cleanup model (1.2&nbsp;GB, not needed if you use your own server).</p>
+  <div class="files">
+    <div id="windows">
+      <h3>Windows 11</h3>
+      <div class="get">
+        <a class="button" href="https://github.com/TVHACKS/fernsay/releases/download/v0.7.4/fernsay-0.7.4-windows-x64.zip">Most PCs<small>Intel or AMD, x64</small></a>
+        <a class="button" href="https://github.com/TVHACKS/fernsay/releases/download/v0.7.4/fernsay-0.7.4-windows-arm64.zip">Snapdragon PCs<small>ARM64</small></a>
+      </div>
+      <ol>
+        <li>Unpack the file into a folder that stays, and start fernsay.exe.</li>
+        <li>Windows warns you, because the program isn't signed. Choose More info, then Run anyway.</li>
+        <li>Press Download on the Home page and wait for the models. If Home asks for a Microsoft component, its button opens Microsoft's download.</li>
+      </ol>
+      <p class="quiet" style="margin-top:1rem">We've tested the x64 version only on a Snapdragon laptop so far, not on an Intel or AMD PC.</p>
+    </div>
+    <div id="android">
+      <h3>Android 13 or newer</h3>
+      <div class="get">
+        <a class="button" href="https://github.com/TVHACKS/fernsay/releases/download/v0.7.4/fernsay-0.7.4.apk">Android app<small>APK, 64-bit ARM</small></a>
+      </div>
+      <ol>
+        <li>Open the file and allow the installation.</li>
+        <li>The Home page lists what's still missing: the models, the microphone and the floating button.</li>
+        <li>Turn on the floating button. It's an accessibility service, because that's how it types into other apps. If Android calls the setting restricted, open Settings, Apps, Fernsay, tap the three dots, choose Allow restricted settings and try again.</li>
+      </ol>
+    </div>
+  </div>
+  <p><a href="https://github.com/TVHACKS/fernsay/releases">Checksums, notes and older versions</a></p>
+</section>
+</main>
+
+<footer class="wrap">
+  <nav aria-label="More">
+    <a href="https://github.com/TVHACKS/fernsay">Source code</a>
+    <a href="PRIVACY.html">Privacy</a>
+    <a href="https://github.com/TVHACKS/fernsay/issues">Report a problem</a>
+    <a href="https://github.com/TVHACKS/fernsay/blob/main/THIRD_PARTY.md">Other people's work in Fernsay</a>
+  </nav>
+  <p class="quiet">Fernsay is free software under the GNU GPL, version 3. Its look follows <a href="https://github.com/btahir/saylark">Saylark for Mac</a> by Bilal Tahir.</p>
+</footer>
+
+<script>
+// Words in [brackets] are the ones the app's cleanup left out.
+const SAID = {
+  "Another day": "So, [um,] can you book the table for [Friday, no wait,] Saturday?",
+  "Another name": "Ask [Priya, sorry, ask] Naomi for the spare key.",
+  "Another place": "Let's meet at the [library, actually the] coffee shop next to the library.",
+};
+const show = document.getElementById("show"), frond = show.querySelector(".frond"), pick = show.querySelector(".pick");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const wait = ms => new Promise(done => setTimeout(done, ms));
+let turn = 0;
+
+function build(text) {
+  let cut = false, at = 0, n = 0;
+  frond.style.minHeight = "";
+  frond.replaceChildren(...text.split(" ").map(part => {
+    cut ||= part.startsWith("[");
+    const word = document.createElement("div"), label = document.createElement("span");
+    word.className = "word";
+    word.dataset.cut = cut ? "1" : "";
+    label.textContent = part.replace(/[[\]]/g, "");
+    word.style.setProperty("--at", at);
+    at += 80 + 18 * label.textContent.length + (label.textContent.endsWith(",") ? 80 : 0);
+    word.append(label);
+    if (part.endsWith("]")) cut = false;
+    return word;
+  }));
+  const words = [...frond.children], sizes = words.map(w => w.offsetWidth), em = parseFloat(getComputedStyle(frond).fontSize), reach = em * 1.7;
+  words.forEach((word, i) => {
+    const wide = sizes[i], pairs = Math.max(1, Math.round(wide / (reach * .42))), mid = reach, lines = [];
+    for (let k = 0; k < pairs; k++, n++) {
+      const x = wide * (k + .5) / pairs - reach * .06, high = reach * (.32 + .56 * Math.abs(Math.sin(n * 1.9) * Math.cos(n * .7 + 1)));
+      lines.push(`<line x1="${x}" y1="${mid}" x2="${x + high * .2}" y2="${mid - high}"/><line x1="${x}" y1="${mid}" x2="${x + high * .2}" y2="${mid + high}"/>`);
+    }
+    word.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 ${wide} ${reach * 2}" style="width:${wide / em}em;height:3.4em"><g>${lines.join("")}</g><line class="stem" x1="0" y1="${mid}" x2="${wide}" y2="${mid}"/></svg>`);
+  });
+  frond.style.minHeight = frond.offsetHeight / em + "em";
+  return at;
+}
+
+async function play(name) {
+  const me = ++turn, text = SAID[name];
+  frond.classList.remove("wait");
+  for (const b of pick.children) b.setAttribute("aria-pressed", b.textContent === name);
+  show.querySelector(".said").textContent = text.replace(/[[\]]/g, "");
+  show.querySelector("#typed").textContent = text.replace(/\[.*?\] /g, "");
+  const spoken = build(text), words = [...frond.children], cut = words.filter(w => w.dataset.cut), kept = words.filter(w => !w.dataset.cut);
+  if (still.matches) { cut.forEach(w => w.remove()); frond.style.minHeight = ""; return; }
+  await wait(spoken + 400);
+  if (me !== turn) return;
+  cut.forEach(w => w.classList.add("dry"));
+  await wait(900);
+  if (me !== turn) return;
+  cut.forEach((w, i) => {
+    w.querySelectorAll("g line").forEach((leaf, k) => leaf.animate(
+      { transform: ["none", `translate(${(k % 3 - 1) * 14}px, ${70 + k % 4 * 18}px) rotate(${(k % 2 ? 1 : -1) * 12}deg)`], opacity: [1, 0] },
+      { duration: 600, delay: i * 60 + k * 20, easing: "cubic-bezier(.5,0,.9,.6)", fill: "forwards" }));
+    w.animate({ opacity: [1, 0] }, { duration: 300, delay: 450 + i * 60, fill: "forwards" });
+  });
+  await wait(750 + cut.length * 60);
+  if (me !== turn) return;
+  const from = kept.map(w => w.getBoundingClientRect());
+  cut.forEach(w => w.remove());
+  kept.forEach((w, i) => {
+    const to = w.getBoundingClientRect(), x = from[i].left - to.left, y = from[i].top - to.top;
+    if (x || y) w.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 450, easing: "cubic-bezier(.3,0,.1,1)" });
+  });
+}
+
+pick.append(...Object.keys(SAID).map(name => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = name;
+  b.setAttribute("aria-pressed", "false");
+  b.onclick = () => play(name);
+  return b;
+}));
+pick.hidden = false;
+show.classList.add("live");
+// The first fern takes its place at once, so the page does not jump, and grows when it comes into view.
+document.fonts.ready.then(() => {
+  if (turn) return;
+  if (still.matches) return play(Object.keys(SAID)[0]);
+  frond.classList.add("wait");
+  build(Object.values(SAID)[0]);
+  new IntersectionObserver((seen, eye) => {
+    if (seen.some(s => s.isIntersecting)) { eye.disconnect(); if (!turn) play(Object.keys(SAID)[0]); }
+  }, { threshold: .3 }).observe(frond);
+});
+</script>
+</body>
+</html>

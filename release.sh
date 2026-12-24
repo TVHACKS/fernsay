@@ -1,5 +1,5 @@
 #!/bin/bash
-# Every change ends in a commit and a GitHub release with the built apps. Raise the version in windows/Cargo.toml and android/AndroidManifest.xml and commit first.
+# Every change ends in a commit and a GitHub release with the built apps. Raise the version in windows/Cargo.toml, android/AndroidManifest.xml and index.html (the website) and commit first.
 #   release.sh build            where the compilers are: tests and builds everything into dist/release, and the packages for the two stores into dist/store
 #   release.sh publish NOTES.md where gh is logged in: puts those files on GitHub as v<version>
 set -euo pipefail
@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 D=dist/release
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' windows/Cargo.toml | head -1); V=${V%.0}
 grep -q "android:versionName=\"$V\"" android/AndroidManifest.xml || { echo "the two apps have different versions"; exit 1; }
+[ "$(grep -o 'v[0-9.]*/fernsay-[0-9.]*[0-9]' index.html | sort -u)" = "v$V/fernsay-$V" ] && grep -q "Download Fernsay $V<" index.html || { echo "index.html offers another version"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "commit first"; exit 1; }
 HEAD=$(git rev-parse HEAD)
 case ${1:-} in

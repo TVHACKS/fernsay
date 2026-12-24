@@ -13,7 +13,7 @@ Fernsay is a dictation app for Android and Windows. It has no accounts, no adver
 - On your device, with a model that runs there.
 - On a server, only if you enter its address in Settings. That can be a PC of yours or an online service that you choose. The text, the words in your dictionary, your key and, if "Use the text nearby" is on, the text near the cursor go to that address. If it belongs to a company, that company's privacy policy covers what happens there. Outside your home network or VPN, Fernsay sends only over an encrypted connection.
 
-**Text near the cursor.** When you dictate, Fernsay reads the name of the app you are in and up to 300 characters in front of the cursor. In a browser on Windows it also looks at the window's title to tell which site is open. It uses this to spell names the way they are already written there, to add a missing space, and to match the style of an email or a chat. The app's name, its kind and those characters go to the cleanup model together with your dictation: to the model on your device, or to your server if you entered one. Fernsay does not save them. The switch "Use the text nearby" in Settings turns this off. The Android app then still reads the one character before the cursor, for the space, and that stays on your device.
+**Text near the cursor.** When you dictate, Fernsay reads the name of the app you are in and up to 300 characters in front of the cursor. In a browser on Windows it also looks at the window's title to tell which site is open. It uses this to spell names the way they are already written there, to add a missing space, and to match the style of an email or a chat. The app's name, its kind and those characters go to the cleanup model together with your dictation: to the model on your device, or to your server if you entered one. Fernsay does not save those characters. The history keeps the app's name (see History). The switch "Use the text nearby" in Settings turns this off. The Android app then still reads the one character before the cursor, for the space, and that stays on your device.
 
 **Words you correct.** If "Suggest words for the dictionary" is on, Fernsay looks at the text field you dictated into for up to a minute after a dictation, to notice a word that you corrected. This stays on your device and is not saved, except a word that you add to the dictionary yourself.
 
@@ -35,7 +35,7 @@ When you press Download, your device gets the speech model from Hugging Face (hu
 
 ## Deleting your data
 
-Delete the history in Settings. Removing the app on Android deletes everything it stored. On Windows, removing the version from the Microsoft Store deletes everything it stored. If you ever used the version from GitHub, also delete the folder `%LOCALAPPDATA%\Fernsay`.
+Delete the history in Settings. Removing the app on Android deletes everything it stored. On Windows, delete the folder you unpacked Fernsay into and the folder `%LOCALAPPDATA%\Fernsay`.
 
 ## Children
 
