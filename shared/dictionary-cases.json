@@ -1,0 +1,26 @@
+{
+ "terms": ["SolidCraft", "Bailey", "Reelbird", "Claude Code", "Claude", "Kubernetes", "Hetzner", "Anthropic", "Vercel", "GitHub", "Supabase", "Codex", "ElevenLabs", "Fernsay", "K2", "Fable", "Sara", "Café Lune", "kubectl", "C++", ".NET"],
+ "cases": [
+  ["Open Solid Kraft, then call Bay Lee.", "Open SolidCraft, then call Bailey."],
+  ["solid craft is open", "SolidCraft is open"],
+  ["Is SolidCraft's window open?", "Is SolidCraft's window open?"],
+  ["Is solid kraft's window open?", "Is SolidCraft's window open?"],
+  ["two real birds and a reelbird", "two Reelbirds and a Reelbird"],
+  ["the bird. Real quick", "the bird. Real quick"],
+  ["ask cloud code about cooper netties", "ask Claude Code about Kubernetes"],
+  ["deploy it on Versel or Headsner", "deploy it on Vercel or Hetzner"],
+  ["entropic made it, push to get hub", "Anthropic made it, push to GitHub"],
+  ["use super base with eleven labs", "use Supabase with ElevenLabs"],
+  ["Tell Sarah that fern say works", "Tell Sara that Fernsay works"],
+  ["I read a fable about a cloud", "I read a fable about a cloud"],
+  ["Billy and Dana paid by all means", "Billy and Dana paid by all means"],
+  ["the k2 printer is on", "the K2 printer is on"],
+  ["(solid kraft)\nnext  line", "(SolidCraft)\nnext  line"],
+  ["meet me at cafe lune", "meet me at Café Lune"],
+  ["Claude and Codex are open", "Claude and Codex are open"],
+  ["é solid kraft é", "é SolidCraft é"],
+  ["Say—look! he said", "Say—look! he said"],
+  ["plan c in C++ on the net", "plan c in C++ on the net"],
+  ["", ""]
+ ]
+}

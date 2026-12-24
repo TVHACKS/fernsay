@@ -1,0 +1,60 @@
+[
+ {"id": "talk", "title": "Talking", "items": [
+  {"id": "key", "type": "key", "on": "pc", "default": 20, "label": "Talk key", "help": "Hold to talk, double-tap for hands-free. Esc cancels."},
+  {"id": "mic", "type": "choice", "on": "pc", "default": "", "empty": "Automatic", "label": "Microphone"},
+  {"id": "hold", "type": "number", "deep": true, "default": 250, "min": 100, "max": 1000, "step": 25, "unit": "ms", "label": "Shortest hold", "help": "A shorter press counts as a tap."},
+  {"id": "double", "type": "number", "deep": true, "on": "pc", "default": 350, "min": 150, "max": 1000, "step": 25, "unit": "ms", "label": "Time for a double-tap", "help": "Higher gives you more time for the second tap."},
+  {"id": "quiet", "type": "number", "deep": true, "default": 3, "min": 0, "max": 50, "step": 1, "unit": "", "label": "Ignore quiet sounds", "help": "A recording that never gets louder than this counts as silence. 0 ignores nothing."},
+  {"id": "longest", "type": "number", "deep": true, "default": 20, "min": 1, "max": 60, "step": 1, "unit": "min", "label": "Longest recording", "help": "Fernsay stops listening after this."}
+ ]},
+ {"id": "look", "title": "Look", "items": [
+  {"id": "theme", "type": "pick", "default": "auto", "options": [["auto", "Same as the device"], ["light", "Light"], ["dark", "Dark"]], "label": "This window"},
+  {"id": "voice", "type": "voice", "on": "pc", "default": "seeds", "options": [["seeds", "Seeds"], ["trace", "Trace"], ["wave", "Wave"]], "label": "Voice style"},
+  {"id": "words", "type": "switch", "on": "pc", "default": false, "label": "Show words while you talk", "help": "Off keeps the pill small. On, the finished text can come a moment later."},
+  {"id": "accent", "type": "color", "default": "#ff6b3d", "swatches": {"Ember": "#ff6b3d", "Mint": "#45e0a8", "Amber": "#ffc44a", "White": "#f5f5f5"}, "label": "Accent color"},
+  {"id": "color", "type": "color", "on": "phone", "default": "#123a3f", "swatches": {"Teal": "#123a3f", "Black": "#101414", "White": "#ffffff", "Amber": "#f2a638", "Red": "#d6455d", "Purple": "#7b5cd6", "Blue": "#2f7de1", "Green": "#2e9e6b"}, "label": "Button color"},
+  {"id": "opacity", "type": "number", "default": 100, "min": 20, "max": 100, "step": 1, "unit": "%", "label": "Opacity", "help": "How solid the pill is.", "phone": {"help": "How solid the button is while you are not talking."}},
+  {"id": "pill", "type": "color", "deep": true, "on": "pc", "default": "#141416", "swatches": {"Black": "#141416", "Navy": "#14213d", "Green": "#12382c", "White": "#ffffff"}, "label": "Pill color"},
+  {"id": "size", "type": "number", "deep": true, "default": 100, "min": 75, "max": 175, "step": 5, "unit": "%", "label": "Pill size", "phone": {"label": "Button size", "min": 70, "max": 140}},
+  {"id": "place", "type": "pick", "deep": true, "on": "pc", "default": "bottom", "options": [["bottom", "Bottom middle"], ["bottom left", "Bottom left"], ["bottom right", "Bottom right"], ["top", "Top middle"], ["top left", "Top left"], ["top right", "Top right"]], "label": "Pill position"},
+  {"id": "shrink", "type": "number", "deep": true, "on": "phone", "default": 5, "min": 0, "max": 60, "step": 1, "unit": "s", "zero": "Never", "label": "Shrink to a dot after"},
+  {"id": "dot", "type": "number", "deep": true, "on": "phone", "default": 14, "min": 8, "max": 34, "step": 1, "unit": "", "label": "Dot size"},
+  {"id": "text", "type": "number", "deep": true, "default": 100, "min": 80, "max": 150, "step": 5, "unit": "%", "label": "Text size in this window"},
+  {"id": "notice", "type": "number", "deep": true, "default": 25, "min": 10, "max": 100, "step": 5, "unit": "s", "tenth": true, "on": "pc", "label": "Short messages stay for"},
+  {"id": "card", "type": "number", "deep": true, "default": 8, "min": 3, "max": 60, "step": 1, "unit": "s", "label": "Text cards and questions stay for"}
+ ]},
+ {"id": "feel", "title": "Sound and touch", "items": [
+  {"id": "sounds", "type": "switch", "on": "pc", "default": false, "label": "Sounds", "help": "A quiet tone when a dictation starts and stops."},
+  {"id": "volume", "type": "number", "deep": true, "on": "pc", "default": 25, "min": 5, "max": 100, "step": 5, "unit": "%", "label": "Loudness of the tones"},
+  {"id": "buzz", "type": "switch", "on": "phone", "default": true, "label": "Vibrate when you tap the button"},
+  {"id": "startup", "type": "switch", "on": "pc", "default": false, "label": "Start with Windows"}
+ ]},
+ {"id": "clean", "title": "Cleaning up the text", "items": [
+  {"id": "source", "type": "pick", "default": "auto", "options": [["auto", "Automatic (server first)"], ["server", "Only the server"], ["device", "Only this device"], ["off", "Off: text as spoken"]], "label": "Where", "help": "Automatic uses this device when there is no server or it does not answer."},
+  {"id": "gateway", "type": "text", "default": "", "most": 300, "when": {"source": ["auto", "server"]}, "hint": "192.168.1.20:11434", "label": "Your server (optional)", "help": "Ollama, LM Studio, llama.cpp or vLLM on a PC of yours, or an online service. With a service, the text you dictate goes to that company."},
+  {"id": "token", "type": "secret", "default": "", "most": 300, "when": {"source": ["auto", "server"]}, "label": "Key or password", "help": "Only if the server asks for one."},
+  {"id": "server_model", "type": "choice", "default": "", "when": {"source": ["auto", "server"], "api": ["openai"]}, "names": true, "empty": "Not chosen", "label": "Model", "help": "Press Test to get the list from your server."},
+  {"id": "api", "type": "pick", "deep": true, "default": "openai", "when": {"source": ["auto", "server"]}, "options": [["openai", "Model server or service"], ["fernsay", "Fernsay's server program"]], "label": "Kind of server", "help": "Change this only if you run the program from Fernsay's server folder."},
+  {"id": "device", "type": "pick", "deep": true, "default": "cpu", "options": [["cpu", "Processor"], ["npu", "NPU (AI chip)"]], "label": "Run this device's model on", "help": "If the NPU does not work, Fernsay uses the processor.", "phone": {"default": "npu"}},
+  {"id": "backup", "type": "choice", "deep": true, "default": "", "empty": "Automatic", "label": "Cleanup model on this device"},
+  {"id": "cores", "type": "number", "deep": true, "default": 6, "min": 1, "max": 16, "step": 1, "unit": "", "label": "Processor cores for cleanup", "phone": {"default": 4, "max": 8}},
+  {"id": "idle", "type": "number", "deep": true, "default": 15, "min": 1, "max": 240, "step": 1, "unit": "min", "label": "Free the memory after", "help": "The first dictation after that takes a few seconds longer.", "phone": {"default": 5}},
+  {"id": "context", "type": "pick", "deep": true, "default": "4096", "options": [["2048", "Short dictations"], ["4096", "Normal"], ["8192", "Very long dictations"]], "label": "Memory for long dictations"},
+  {"id": "ahead", "type": "switch", "deep": true, "default": true, "label": "Work ahead on long dictations", "help": "Cleans finished sentences while you still talk. Only when this device does the cleanup."},
+  {"id": "server_wait", "type": "number", "deep": true, "default": 22, "min": 10, "max": 100, "step": 1, "unit": "s", "tenth": true, "label": "Wait for the server at most", "help": "Long dictations get more time."},
+  {"id": "device_wait", "type": "number", "deep": true, "default": 15, "min": 5, "max": 60, "step": 1, "unit": "s", "label": "Wait for this device's model at most", "help": "After that you get the text as spoken.", "phone": {"default": 20}}
+ ]},
+ {"id": "speech", "title": "Hearing the words", "items": [
+  {"id": "model", "type": "choice", "deep": true, "default": "", "empty": "Automatic", "label": "Speech model"},
+  {"id": "speech_cores", "type": "number", "deep": true, "default": 4, "min": 1, "max": 16, "step": 1, "unit": "", "label": "Processor cores for speech", "phone": {"max": 8}}
+ ]},
+ {"id": "write", "title": "Writing style", "items": [
+  {"id": "system", "type": "long", "deep": true, "default": "", "most": 8000, "label": "Instructions for the cleanup model", "help": "Change these only to change how your text is written. Reset brings the normal ones back."},
+  {"id": "keep", "type": "number", "deep": true, "default": 70, "min": 40, "max": 95, "step": 5, "unit": "%", "label": "Share of the words that must be your own", "help": "Below this, Fernsay throws the cleanup away and gives you the text as spoken."},
+  {"id": "space", "type": "switch", "deep": true, "on": "pc", "default": true, "label": "Space between two dictations in a row"}
+ ]},
+ {"id": "past", "title": "History and dictionary", "items": [
+  {"id": "days", "type": "number", "default": 7, "min": 0, "max": 365, "step": 1, "unit": "days", "zero": "Keep nothing", "label": "Keep the text for", "help": "On this device only. Fernsay never keeps the sound. Fewer days hides older text at once and deletes it with your next dictation."},
+  {"id": "learn", "type": "switch", "default": true, "label": "Suggest words for the dictionary", "help": "When you correct a word Fernsay wrote, it asks whether to remember your spelling."}
+ ]}
+]

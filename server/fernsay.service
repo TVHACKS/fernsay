@@ -1,0 +1,15 @@
+# Copy to ~/.config/systemd/user/ and set the values for your machine there, or in ~/.config/fernsay/server.env.
+[Unit]
+Description=Fernsay dictation server
+
+[Service]
+Environment=FERNSAY_HOST=127.0.0.1 FERNSAY_PORT=8770 PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-%h/.config/fernsay/server.env
+ExecStart=/usr/bin/python3 %h/projects/fernsay/server/gateway.py
+Restart=always
+RestartSec=5
+MemoryMax=256M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

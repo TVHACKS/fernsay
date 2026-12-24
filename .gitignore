@@ -1,0 +1,13 @@
+target/
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.onnx
+*.gguf
+*.keystore
+*.jks
+.env
+__pycache__/
+dist/

@@ -1,0 +1,15 @@
+{
+ "listed": ["GitHub"],
+ "cases": [
+  ["Please open solid craft and check it.", "Please open SolidCraft and check it.", "SolidCraft"],
+  ["Ask cloud code to push it.", "Ask Claude Code to push it.", "Claude Code"],
+  ["The cooper netties page is down.", "Notes from today. The Kubernetes page is down. More text here.", "Kubernetes"],
+  ["Please open solid craft and check it.", "Please open solid craft and check it.", ""],
+  ["Please open solid craft and check it.", "Please open the garage door and check it.", ""],
+  ["I will meet you there.", "I will meet you here.", ""],
+  ["Push it to git hub today.", "Push it to GitHub today.", ""],
+  ["Please open solid craft and check it.", "", ""],
+  ["Solidcraft", "SolidCraft", ""],
+  ["Please send it to the team.", "Please send it to the team. SolidCraft", ""]
+ ]
+}

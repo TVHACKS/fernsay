@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service">Shows the Fernsay button while the keyboard is open, types what you dictate, and reads the text in that field to add spaces and to notice words you corrected.</string>
+    <string name="consent_title">What the floating button does</string>
+    <string name="consent">Fernsay uses Android\'s accessibility service to:\n\n• show its button over other apps while the keyboard is open\n• type the text you dictate into the field you chose\n• read the text in that field when you dictate and for up to a minute after, to add a missing space and to offer words you corrected for your dictionary\n\nWhat it reads stays on this phone and is not saved. The text you dictate leaves this phone only if you enter a server in Settings. Fernsay does not read password fields or the rest of your screen.\n\nIf you agree, turn on Fernsay in the Android settings that open next.</string>
+    <!-- The page's background, so nothing flashes before it is drawn. -->
+    <color name="back">#ffffff</color>
+    <color name="fern">#1F5D43</color>
+    <bool name="day">true</bool>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:windowLightStatusBar">@bool/day</item>
+        <item name="android:windowLightNavigationBar">@bool/day</item>
+    </style>
+</resources>
