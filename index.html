@@ -308,8 +308,11 @@ async function play(name) {
   const me = ++turn, text = SAID[name];
   frond.classList.remove("wait");
   for (const b of pick.children) b.setAttribute("aria-pressed", b.textContent === name);
-  show.querySelector(".said").textContent = text.replace(/[[\]]/g, "");
-  show.querySelector("#typed").textContent = text.replace(/\[.*?\] /g, "");
+  // A screen reader reads out what is written here, so the first run leaves the same words alone.
+  for (const [at, words] of [[".said", text.replace(/[[\]]/g, "")], ["#typed", text.replace(/\[.*?\] /g, "")]]) {
+    const line = show.querySelector(at);
+    if (line.textContent !== words) line.textContent = words;
+  }
   const spoken = build(text), words = [...frond.children], cut = words.filter(w => w.dataset.cut), kept = words.filter(w => !w.dataset.cut);
   if (still.matches) { cut.forEach(w => w.remove()); frond.style.minHeight = ""; return; }
   await wait(spoken + 400);
@@ -343,7 +346,7 @@ pick.append(...Object.keys(SAID).map(name => {
 }));
 pick.hidden = false;
 show.classList.add("live");
-// The first fern takes its place at once, so the page does not jump, and grows when it comes into view.
+// The first fern takes its place at once, so the page does not jump, and grows once its first words can be read.
 document.fonts.ready.then(() => {
   if (turn) return;
   if (still.matches) return play(Object.keys(SAID)[0]);
@@ -351,7 +354,7 @@ document.fonts.ready.then(() => {
   build(Object.values(SAID)[0]);
   new IntersectionObserver((seen, eye) => {
     if (seen.some(s => s.isIntersecting)) { eye.disconnect(); if (!turn) play(Object.keys(SAID)[0]); }
-  }, { threshold: .3 }).observe(frond);
+  }, { threshold: .95 }).observe(frond.firstElementChild);
 });
 </script>
 </body>
