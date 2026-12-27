@@ -1,9 +1,10 @@
 //! The Windows app: the talk key hook, the steps of a dictation, and putting text where the cursor is.
-use crate::{ahead, audio::{self, Live, Recorder, RATE}, backup, cleanup, fetch, focus::{self, Eyes, Field}, keys::{Action, Keys}, knobs, page, panel, pill::{self, Hit, Phase}, rules::{self, Near}, speech::Speech, store};
+use crate::{ahead, audio::{self, Live, Recorder, RATE}, backup, cleanup, fetch, focus::{self, Eyes, Field}, keys::{Action, Keys}, knobs, letters, page, panel, pill::{self, Hit, Phase}, rules::{self, Near}, speech::Speech, store};
 use serde_json::json;
 use std::{cell::RefCell, collections::HashSet, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{atomic::Ordering, mpsc::{channel, Sender}, Arc, OnceLock}, thread::JoinHandle, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use windows_sys::Win32::{
     Foundation::*,
+    Globalization::GetUserDefaultUILanguage,
     Storage::FileSystem::*,
     System::{DataExchange::*, LibraryLoader::GetModuleHandleW, Memory::*, Threading::*},
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
@@ -182,6 +183,13 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// The alphabets the speech model may write, by the setting, the language of Windows and the keyboard in use. A Russian keyboard
+/// that is only installed does not count: people who have one also speak English.
+pub fn letters(set: &store::Settings) -> u8 {
+    let (keyboard, windows) = unsafe { (GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), null_mut())), GetUserDefaultUILanguage()) };
+    letters::allowed(set.on("mixed"), letters::of_language(keyboard as usize as u16) | letters::of_language(windows))
+}
+
 /// Some sentences of a dictation: as heard, with the dictionary's words, and the cleanup that is running.
 struct Part {
     raw: String,
@@ -196,8 +204,8 @@ struct Worker {
     back: isize,
     eyes: Arc<Eyes>,
     speech: Option<Speech>,
-    /// The model and cores that `speech` was opened with.
-    loaded: (Option<String>, u64),
+    /// The model, cores and letters that `speech` was opened with.
+    loaded: (Option<String>, u64, u8),
     /// What is already done of the running dictation, and how many samples that was.
     parts: Vec<Part>,
     done: usize,
@@ -209,10 +217,10 @@ impl Worker {
         if let Ok(new) = store::settings(&self.dir) {
             self.set = Arc::new(new);
         }
-        let want = (store::speech_model(&self.dir, &self.set), self.set.num("speech_cores"));
+        let want = (store::speech_model(&self.dir, &self.set), self.set.num("speech_cores"), letters(&self.set));
         if self.speech.is_none() || self.loaded != want {
             self.speech = None; // frees the old one first
-            self.speech = want.0.as_ref().and_then(|m| Speech::open(m, want.1 as i32));
+            self.speech = want.0.as_ref().and_then(|m| Speech::open(m, want.1 as i32, want.2));
             self.loaded = want;
         }
         match job {

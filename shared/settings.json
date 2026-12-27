@@ -46,6 +46,7 @@
   {"id": "device_wait", "type": "number", "deep": true, "default": 15, "min": 5, "max": 60, "step": 1, "unit": "s", "label": "Wait for this device's model at most", "help": "After that you get the text as spoken.", "phone": {"default": 20}}
  ]},
  {"id": "speech", "title": "Hearing the words", "items": [
+  {"id": "mixed", "type": "switch", "default": false, "label": "Several languages in one dictation", "help": "On, you can switch languages while you talk, whatever your keyboard is set to. Fernsay tells them apart at your pauses, so pause briefly when you switch. Off, Fernsay follows your keyboard: with an English one, what you say in Russian is left out."},
   {"id": "model", "type": "choice", "deep": true, "default": "", "empty": "Automatic", "label": "Speech model"},
   {"id": "speech_cores", "type": "number", "deep": true, "default": 4, "min": 1, "max": 16, "step": 1, "unit": "", "label": "Processor cores for speech", "phone": {"max": 8}}
  ]},

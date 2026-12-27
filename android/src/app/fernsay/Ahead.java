@@ -48,6 +48,66 @@ final class Ahead {
         return all;
     }
 
+    /** How loud each 0.02 s is. */
+    private static float[] peaks(float[] audio) {
+        float[] peaks = new float[audio.length / BLOCK];
+        for (int i = 0; i < peaks.length; i++) for (int j = 0; j < BLOCK; j++) peaks[i] = Math.max(peaks[i], Math.abs(audio[i * BLOCK + j]));
+        return peaks;
+    }
+
+    private static float quiet(float[] peaks) {
+        float most = 0;
+        for (float p : peaks) most = Math.max(most, p);
+        return most * .08f;
+    }
+
+    /** Whether there are fewer than 1.5 words for each second of sound. Normal speech has 2 to 5. */
+    static boolean sparse(float[] audio, String text) {
+        float[] peaks = peaks(audio);
+        float quiet = quiet(peaks);
+        int sound = 0;
+        for (float p : peaks) if (p > quiet) sound++;
+        return words(text) * 100 < sound * 3;
+    }
+
+    static int words(String text) {
+        return text.isBlank() ? 0 : text.trim().split("\\s+").length;
+    }
+
+    /** The middle of the longest pause of at least 0.1 s with a second or more on both sides, or -1. That is where a piece with
+     * another language in it is cut: heard as a whole, the model picks one language and loses what was said in the other. */
+    static int split(float[] audio) {
+        float[] peaks = peaks(audio);
+        float quiet = quiet(peaks);
+        int longest = 4, at = -1;
+        for (int i = 0, from = 0; i < peaks.length; i++) {
+            if (peaks[i] > quiet) from = i + 1;
+            else if (i + 1 - from > longest && from >= 50 && peaks.length - i > 50 && (i + 1 == peaks.length || peaks[i + 1] > quiet)) {
+                longest = i + 1 - from;
+                at = (from + i + 1) / 2 * BLOCK;
+            }
+        }
+        return at;
+    }
+
+    /** Where the phrases of a recording end: at pauses of 0.3 s or more, a second at least each. The last one is the end. */
+    static List<Integer> phrases(float[] audio) {
+        float[] peaks = peaks(audio);
+        float quiet = quiet(peaks);
+        List<Integer> all = new ArrayList<>();
+        for (int i = 0, from = 0, start = 0; i < peaks.length; i++) {
+            if (peaks[i] <= quiet && i + 1 < peaks.length && peaks[i + 1] <= quiet) continue;
+            int to = peaks[i] <= quiet ? i + 1 : i, mid = (from + to) / 2;
+            if (to - from >= 15 && mid - start >= 50 && peaks.length - mid >= 50) {
+                all.add(mid * BLOCK);
+                start = mid;
+            }
+            from = i + 1;
+        }
+        all.add(audio.length);
+        return all;
+    }
+
     /** Whether these words are whole sentences and enough of them. */
     static boolean whole(String text) {
         return text.matches("(?s).*[.?!]") && text.trim().split("\\s+").length >= WORDS;

@@ -3,12 +3,11 @@
 #include <string.h>
 #include "c-api.h"
 
-const void *fernsay_speech_open(const char *dir, int threads) {
-  char enc[1024], dec[1024], join[1024], tok[1024];
+const void *fernsay_speech_open(const char *dir, const char *join, int threads) {
+  char enc[1024], dec[1024], tok[1024];
   if (strlen(dir) > 960) return NULL;
   snprintf(enc, sizeof enc, "%s/encoder.int8.onnx", dir);
   snprintf(dec, sizeof dec, "%s/decoder.int8.onnx", dir);
-  snprintf(join, sizeof join, "%s/joiner.int8.onnx", dir);
   snprintf(tok, sizeof tok, "%s/tokens.txt", dir);
   SherpaOnnxOfflineRecognizerConfig c;
   memset(&c, 0, sizeof c);

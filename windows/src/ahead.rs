@@ -13,8 +13,7 @@ pub fn pause(audio: &[f32]) -> Option<usize> {
     if audio.len() < LEAST + PAUSE * BLOCK {
         return None;
     }
-    let peaks: Vec<f32> = audio.chunks_exact(BLOCK).map(|b| b.iter().fold(0f32, |m, s| m.max(s.abs()))).collect();
-    let quiet = peaks.iter().fold(0f32, |m, p| m.max(*p)) * 0.08;
+    let (peaks, quiet) = loudness(audio);
     let mut run = 0;
     for i in (LEAST / BLOCK..peaks.len()).rev() {
         run = if peaks[i] <= quiet { run + 1 } else { 0 };
@@ -37,6 +36,52 @@ pub fn pieces(mut audio: &[f32]) -> Vec<&[f32]> {
         audio = rest;
     }
     all.push(audio);
+    all
+}
+
+fn loudness(audio: &[f32]) -> (Vec<f32>, f32) {
+    let peaks: Vec<f32> = audio.chunks_exact(BLOCK).map(|b| b.iter().fold(0f32, |m, s| m.max(s.abs()))).collect();
+    let quiet = peaks.iter().fold(0f32, |m, p| m.max(*p)) * 0.08;
+    (peaks, quiet)
+}
+
+/// Whether there are fewer than 1.5 words for each second of sound. Normal speech has 2 to 5.
+pub fn sparse(audio: &[f32], text: &str) -> bool {
+    let (peaks, quiet) = loudness(audio);
+    text.split_whitespace().count() * 100 < peaks.iter().filter(|p| **p > quiet).count() * 3
+}
+
+/// The middle of the longest pause of at least 0.1 s with a second or more on both sides. That is where a piece with another
+/// language in it is cut: heard as a whole, the model picks one language and loses what was said in the other.
+pub fn split(audio: &[f32]) -> Option<usize> {
+    let (peaks, quiet) = loudness(audio);
+    let (mut best, mut from) = ((0, 0), 0);
+    for (i, p) in peaks.iter().enumerate() {
+        if *p > quiet {
+            from = i + 1;
+        } else if i + 1 - from >= 5.max(best.0 + 1) && from >= 50 && peaks.len() - i > 50 && peaks.get(i + 1).is_none_or(|p| *p > quiet) {
+            best = (i + 1 - from, (from + i + 1) / 2);
+        }
+    }
+    (best.0 > 0).then_some(best.1 * BLOCK)
+}
+
+/// The phrases of a recording: cut at pauses of 0.3 s or more, a second at least each.
+pub fn phrases(audio: &[f32]) -> Vec<&[f32]> {
+    let (peaks, quiet) = loudness(audio);
+    let (mut all, mut start, mut from) = (vec![], 0, 0);
+    for (i, p) in peaks.iter().enumerate() {
+        if *p <= quiet && peaks.get(i + 1).is_some_and(|p| *p <= quiet) {
+            continue;
+        }
+        let (to, mid) = (i + usize::from(*p <= quiet), (from + i + usize::from(*p <= quiet)) / 2);
+        if to - from >= 15 && mid - start >= 50 && peaks.len() - mid >= 50 {
+            all.push(&audio[start * BLOCK..mid * BLOCK]);
+            start = mid;
+        }
+        from = i + 1;
+    }
+    all.push(&audio[start * BLOCK..]);
     all
 }
 
@@ -83,6 +128,24 @@ mod tests {
         let cut = lengths(&[loud(12), vec![0.01; RATE], loud(20)].concat());
         assert!(cut.len() == 2 && (12.0..13.0).contains(&cut[0]) && cut[0] + cut[1] == 33.0, "{cut:?}");
         assert!(lengths(&loud(70)).iter().all(|s| (5.0..=25.0).contains(s)));
+    }
+
+    #[test]
+    fn mixed_languages_are_cut_at_the_longest_pause() {
+        let loud = |s: f32| vec![0.5; (s * RATE as f32) as usize];
+        let hush = |s: f32| vec![0.01; (s * RATE as f32) as usize];
+        let at = |a: &[Vec<f32>]| split(&a.concat()).map(|n| (n as f32 / RATE as f32 * 100.0).round() as i32);
+        assert_eq!(at(&[loud(2.0), hush(0.2), loud(2.0), hush(0.4), loud(2.0)]), Some(440));
+        assert_eq!(at(&[loud(2.0), hush(0.2), loud(2.0), hush(0.4), loud(0.5)]), Some(210));
+        assert_eq!(at(&[loud(2.0), hush(0.08), loud(2.0)]), None);
+        assert_eq!(at(&[hush(2.0), loud(2.0), hush(2.0)]), None);
+        assert_eq!(split(&[]), None);
+        let lengths = |a: &[Vec<f32>]| phrases(&a.concat()).iter().map(|p| (p.len() as f32 / RATE as f32 * 100.0).round() as i32).collect::<Vec<_>>();
+        assert_eq!(lengths(&[loud(2.0), hush(0.4), loud(2.0), hush(0.2), loud(2.0), hush(0.6), loud(1.0)]), [220, 470, 130]);
+        assert_eq!(lengths(&[loud(0.5), hush(0.4), loud(2.0), hush(0.4), loud(0.5)]), [380]);
+        assert_eq!(lengths(&[]), [0]);
+        let ten = [loud(10.0), hush(5.0)].concat();
+        assert!(sparse(&ten, &"word ".repeat(14)) && !sparse(&ten, &"word ".repeat(16)) && !sparse(&[], ""));
     }
 
     #[test]

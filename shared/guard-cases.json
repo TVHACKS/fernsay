@@ -11,5 +11,6 @@
  ["The dentist can see you, he said.", "The dentist can see you, he said.", "The dentist can see you on Thursday.", true],
  ["Зустріч у п'ятницю о десятій ранку", "Зустріч у п'ятницю о 10 ранку.", "", true],
  ["Зустріч у п'ятницю о десятій ранку", "Meeting on Friday at 10.", "", false],
- ["Ich glaube, die Tür ist offen.", "Ich glaube, die Tür ist offen.", "", true]
+ ["Ich glaube, die Tür ist offen.", "Ich glaube, die Tür ist offen.", "", true],
+ ["Just make the button full width", "Просто сделай кнопку на всю ширину", "", false]
 ]

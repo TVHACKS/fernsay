@@ -2,8 +2,11 @@ package app.fernsay;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.LocaleList;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
@@ -31,7 +34,8 @@ final class Pipeline {
     private final Store store;
     private final Backup backup;
     private OfflineRecognizer speech; // used by one thread only, like the four below
-    private String loaded = ""; // the model and cores of `speech`
+    private String loaded = ""; // the model, cores and letters of `speech`
+    private int allowed; // the letters it may write, see Letters
     private final List<Part> parts = new ArrayList<>(); // what is already done of the running dictation
     private int done; // how many samples that was
     private final ExecutorService cleaner = Executors.newSingleThreadExecutor();
@@ -96,11 +100,23 @@ final class Pipeline {
         return false;
     }
 
+    /** The alphabets the speech model may write, by the setting, the languages of the phone and the one the keyboard is set to. A
+     * Russian keyboard that is only installed does not count: people who have one also speak English. */
+    private int letters(Config set) {
+        int device = 0;
+        LocaleList mine = context.getResources().getConfiguration().getLocales();
+        for (int i = 0; i < mine.size(); i++) device |= Letters.ofLanguage(mine.get(i).toLanguageTag());
+        InputMethodSubtype now = context.getSystemService(InputMethodManager.class).getCurrentInputMethodSubtype();
+        if (now != null) device |= Letters.ofLanguage(now.getLanguageTag());
+        return Letters.allowed(set.on("mixed"), device);
+    }
+
     /** Loads the speech model the settings name, when it is not loaded yet. */
     void loadSpeech() {
         Config set = store.settings();
         File dir = store.speechModel(set);
-        String want = dir + " " + set.num("speech_cores");
+        allowed = letters(set);
+        String want = dir + " " + set.num("speech_cores") + " " + allowed;
         if (speech != null && want.equals(loaded)) return;
         if (speech != null) speech.release();
         speech = null;
@@ -108,7 +124,7 @@ final class Pipeline {
         OfflineTransducerModelConfig t = new OfflineTransducerModelConfig();
         t.setEncoder(new File(dir, "encoder.int8.onnx").getPath());
         t.setDecoder(new File(dir, "decoder.int8.onnx").getPath());
-        t.setJoiner(new File(dir, "joiner.int8.onnx").getPath());
+        t.setJoiner(Letters.joiner(dir, allowed).getPath());
         OfflineModelConfig m = new OfflineModelConfig();
         m.setTransducer(t);
         m.setTokens(new File(dir, "tokens.txt").getPath());
@@ -126,14 +142,68 @@ final class Pipeline {
         StringBuilder raw = new StringBuilder();
         int from = 0;
         for (int end : ends) {
-            OfflineStream s = speech.createStream();
-            s.acceptWaveform(from == 0 && end == audio.length ? audio : Arrays.copyOfRange(audio, from, end), Recorder.RATE);
-            speech.decode(s);
-            raw.append(speech.getResult(s).getText().trim()).append(' ');
-            s.release();
+            raw.append(piece(from == 0 && end == audio.length ? audio : Arrays.copyOfRange(audio, from, end)).text).append(' ');
             from = end;
         }
         return raw.toString().replace("  ", " ").trim();
+    }
+
+    private record Piece(String text, boolean other) { }
+
+    /** What was said in one piece, and whether some of it was in a language that is not used here. That part is cut off at the
+     * pauses and left out. The model can also skip such speech and the words around it, so a piece with few words is searched too. */
+    private Piece piece(float[] audio) {
+        if (allowed == Letters.ALL) return new Piece(mixed(audio), false);
+        String text = decode(audio);
+        boolean other = Letters.other(text, allowed);
+        if (!other && !Ahead.sparse(audio, text)) return new Piece(text, false);
+        int at = Ahead.split(audio);
+        if (at < 0) return new Piece(Letters.without(text, allowed), other);
+        Piece a = piece(Arrays.copyOfRange(audio, 0, at)), b = piece(Arrays.copyOfRange(audio, at, audio.length));
+        // Without a sign of that language, words found only in the halves are noise.
+        return other || a.other || b.other ? new Piece((a.text + " " + b.text).trim(), true) : new Piece(text, false);
+    }
+
+    private static final class Run {
+        int from, to, phrases = 1, of;
+        String text;
+    }
+
+    /** Several languages: phrases next to each other in the same letters are heard once more together, which reads better. When
+     * words get lost that way, they were in two languages after all, and the phrases stay as they were. */
+    private String mixed(float[] audio) {
+        List<Run> runs = new ArrayList<>();
+        int from = 0;
+        for (int end : Ahead.phrases(audio)) {
+            Run now = new Run(), last = runs.isEmpty() ? null : runs.get(runs.size() - 1);
+            now.from = from;
+            now.to = from = end;
+            now.text = decode(Arrays.copyOfRange(audio, now.from, end));
+            now.of = Letters.main(now.text);
+            if (last == null || now.of >= 0 && last.of >= 0 && now.of != last.of) {
+                runs.add(now);
+                continue;
+            }
+            last.to = end;
+            last.phrases++;
+            last.text = (last.text + " " + now.text).trim();
+            if (now.of >= 0) last.of = now.of;
+        }
+        StringBuilder all = new StringBuilder();
+        for (Run r : runs) {
+            String whole = r.phrases > 1 ? decode(Arrays.copyOfRange(audio, r.from, r.to)) : "";
+            all.append(r.phrases > 1 && Ahead.words(whole) * 100 >= Ahead.words(r.text) * 85 ? whole : r.text).append(' ');
+        }
+        return all.toString().trim();
+    }
+
+    private String decode(float[] audio) {
+        OfflineStream s = speech.createStream();
+        s.acceptWaveform(audio, Recorder.RATE);
+        speech.decode(s);
+        String text = speech.getResult(s).getText().trim();
+        s.release();
+        return text;
     }
 
     /** Some sentences of a dictation: as heard, with the dictionary's words, and the cleanup that is running. */

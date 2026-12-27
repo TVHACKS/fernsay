@@ -36,7 +36,7 @@ The font of the website is Commissioner by the Commissioner Project Authors, htt
 
 Fernsay downloads these when you ask for them. They are not part of the app.
 
-- Speech: Parakeet TDT 0.6b v3 by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/. Changed: converted to ONNX with 8-bit numbers by the sherpa-onnx project, https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.
+- Speech: Parakeet TDT 0.6b v3 by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/. Changed: converted to ONNX with 8-bit numbers by the sherpa-onnx project, https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8. On the device, Fernsay makes a copy of its last part (`joiner.letters.onnx`) in which word pieces in alphabets you do not use cannot be chosen.
 - Cleanup: Muesli cleanup v15 2B by Muesli, https://huggingface.co/Muesli-HQ/qwen35-2b-muesli-cleanup-v15-bf16, trained further from Qwen3.5 2B by the Qwen team at Alibaba Cloud, https://huggingface.co/Qwen/Qwen3.5-2B, both under the Apache License 2.0 (text at the end). Changed: Fernsay converted it to GGUF with 4-bit numbers (Q4_0). Its instructions in `server/prompt.json` are from the same page.
 
 ## Speech recognition

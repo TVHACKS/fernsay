@@ -14,6 +14,7 @@ mod focus;
 mod keys;
 mod knobs;
 mod learn;
+mod letters;
 mod motion;
 mod net;
 #[cfg(windows)]
@@ -41,7 +42,7 @@ fn main() {
     let set = store::settings(&dir).expect("settings");
     let (samples, rate) = read_wav(wav).expect("a 16-bit mono wav");
     println!("server: {}", cleanup::test(&set, &cleanup::models(&set)));
-    let mut speech = speech::Speech::open(&store::speech_model(&dir, &set).expect("speech model"), set.num("speech_cores") as i32).expect("speech model");
+    let mut speech = speech::Speech::open(&store::speech_model(&dir, &set).expect("speech model"), set.num("speech_cores") as i32, app::letters(&set)).expect("speech model");
     let near = rules::Near::default();
     for _ in 0..8 {
         let local = backup::ready(&dir, &set);

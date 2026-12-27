@@ -21,7 +21,7 @@ get json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303
 get bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
 
 # json.jar comes before android.jar, whose own JSON classes are empty stubs.
-javac -d "$W/test" -cp "$R/json.jar:$P" src/app/fernsay/{Config,Net,Tidy,Rules,Sounds,Store,Look,Ahead,Learn,Recorder}.java test/Checks.java
+javac -d "$W/test" -cp "$R/json.jar:$P" src/app/fernsay/{Config,Net,Tidy,Rules,Sounds,Store,Look,Ahead,Learn,Letters,Recorder}.java test/Checks.java
 java -ea -cp "$R/json.jar:$W/test:$P" app.fernsay.Checks ../server/prompt.json ../shared/words.txt ../shared/{dictionary-cases,learn-cases,settings,undo-cases,rule-cases,guard-cases}.json
 
 unzip -qo "$R/sherpa.aar" classes.jar 'jni/arm64-v8a/*' -d "$W"

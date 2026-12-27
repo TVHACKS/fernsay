@@ -2,15 +2,78 @@ package app.fernsay;
 
 import java.io.File;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Runs on a normal JVM: java -ea app.fernsay.Checks prompt.json words.txt dictionary-cases.json learn-cases.json settings.json undo-cases.json rule-cases.json guard-cases.json */
 public final class Checks {
+    private static byte[] model(String name) {
+        ByteBuffer m = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN).put(("before\u0042\u0010" + name + "\u004a").getBytes(StandardCharsets.ISO_8859_1)).put((byte) 0x98).put((byte) 0);
+        for (int i = 0; i < 6; i++) m.putFloat(i); // five pieces and a length of time
+        return Arrays.copyOf(m.put("after".getBytes()).array(), m.position());
+    }
+
+    /** Speech and pauses of these seconds, in turn. */
+    private static float[] said(double... secs) {
+        float[] all = new float[0];
+        for (int i = 0; i < secs.length; i++) {
+            int from = all.length;
+            all = Arrays.copyOf(all, from + (int) Math.round(secs[i] * Recorder.RATE));
+            Arrays.fill(all, from, all.length, i % 2 == 0 ? .5f : .01f);
+        }
+        return all;
+    }
+
+    /** Where that is cut: hundredths of a second, or -1. */
+    private static int split(double... secs) {
+        int at = Ahead.split(said(secs));
+        return at < 0 ? at : Math.round(at * 100f / Recorder.RATE);
+    }
+
+    private static List<Integer> phrases(double... secs) {
+        return Ahead.phrases(said(secs)).stream().map(n -> Math.round(n * 100f / Recorder.RATE)).toList();
+    }
+
+    private static void letters() throws Exception {
+        List<String> tokens = List.of("▁the 0", "▁при 1", "é 2", "ω 3", "<blk> 4");
+        float ru = 1 - Letters.LESS, el = 3 - Letters.LESS;
+        for (var c : Map.of(0, List.of(0f, ru, 2f, el, 4f, 5f), Letters.CYRILLIC, List.of(0f, 1f, 2f, el, 4f, 5f), Letters.GREEK, List.of(0f, ru, 2f, 3f, 4f, 5f)).entrySet()) {
+            byte[] old = model("joint_net.2.bias"), m = old.clone();
+            same(Letters.close(m, tokens, c.getKey()), true);
+            int at = m.length - 29;
+            List<Float> got = new ArrayList<>();
+            for (int i = 0; i < 6; i++) got.add(ByteBuffer.wrap(m).order(ByteOrder.LITTLE_ENDIAN).getFloat(at + i * 4));
+            same(got, c.getValue());
+            same(Arrays.equals(m, 0, at, old, 0, at) && Arrays.equals(m, at + 24, m.length, old, at + 24, old.length), true);
+        }
+        byte[] one = model("joint_net.2.bias"), twice = Arrays.copyOf(one, one.length * 2);
+        System.arraycopy(one, 0, twice, one.length, one.length);
+        for (byte[] old : List.of(model("joint_net.9.bias"), twice, Arrays.copyOf(one, 40))) {
+            byte[] m = old.clone();
+            same(Letters.close(m, tokens, 0), false);
+            same(Arrays.equals(m, old), true);
+        }
+        same(Letters.close(one, List.of("при 6"), 0), false);
+        same(List.of(Letters.allowed(false, 0), Letters.allowed(false, Letters.GREEK), Letters.allowed(true, 0)), List.of(0, 2, Letters.ALL));
+        same(List.of(Letters.ofLanguage("en-US"), Letters.ofLanguage("ru-RU"), Letters.ofLanguage("uk_UA"), Letters.ofLanguage("el"), Letters.ofLanguage("")), List.of(0, 1, 1, 2, 0));
+        same(Letters.without("Thumbs up эможи. Привет, see you", 0), "Thumbs up see you");
+        same(Letters.without("В 1999 году — да.", 0) + Letters.without("42", 0), "42");
+        same(Letters.without("Привет, see you", Letters.CYRILLIC), "Привет, see you");
+        same(List.of(Letters.main("Hi, Олег, how are you"), Letters.main("Привет, Bob"), Letters.main("Γεια"), Letters.main("42.")), List.of(0, 1, 2, -1));
+        same(Letters.other("Привет", Letters.GREEK) && !Letters.other("Привет", Letters.CYRILLIC) && !Letters.other("Café 10 €", 0), true);
+        String dir = System.getenv("FERNSAY_MODEL"); // makes the copy in a real model folder
+        if (dir != null) same(Letters.joiner(new File(dir), 0).getName(), "joiner.letters.onnx");
+    }
+
     public static void main(String[] a) throws Exception {
         Sounds.load(Files.newInputStream(Path.of(a[1])));
         JSONObject shared = new JSONObject(Files.readString(Path.of(a[2])));
@@ -46,6 +109,7 @@ public final class Checks {
         same(List.of(odd.num("hold"), odd.num("size"), odd.num("opacity"), odd.color("color"), odd.text("accent"), odd.text("source"), odd.on("buzz"), odd.num("shrink")), List.of(100, 140, 100, Look.BLACK, "#abcdef", "auto", true, 0));
 
         ahead();
+        letters();
         JSONObject prompt = new JSONObject(Files.readString(Path.of(a[0])));
         Config set = config("");
         set.terms.addAll(t);
@@ -155,6 +219,17 @@ public final class Checks {
         same(Ahead.cuts(more).size(), 1);
         cut = Ahead.cuts(more).get(0);
         same(cut > 12 * Recorder.RATE && cut < 13 * Recorder.RATE, true);
+        same(split(2, .2, 2, .4, 2), 440);
+        same(phrases(2, .4, 2, .2, 2, .6, 1), List.of(220, 690, 820));
+        same(phrases(.5, .4, 2, .4, .5), List.of(380));
+        same(phrases(), List.of(0));
+        same(split(2, .2, 2, .4, .5), 210);
+        same(split(2, .08, 2), -1);
+        same(split(0, 2, 2, 2), -1);
+        same(Ahead.split(new float[0]), -1);
+        float[] ten = new float[15 * Recorder.RATE];
+        Arrays.fill(ten, 0, 10 * Recorder.RATE, .5f);
+        same(Ahead.sparse(ten, "word ".repeat(14)) && !Ahead.sparse(ten, "word ".repeat(16)) && !Ahead.sparse(new float[0], ""), true);
         same(Ahead.whole("word ".repeat(19) + "end.") && !Ahead.whole("word ".repeat(30)) && !Ahead.whole("Short one."), true);
         same(Ahead.corrects("No, wait. On Tuesday.") && Ahead.corrects("I mean three") && Ahead.corrects("Scratch that."), true);
         same(Ahead.corrects("Now we go") || Ahead.corrects("I meant it") || Ahead.corrects(""), false);
